@@ -6,10 +6,10 @@ import java.util.List;
 import java.util.Objects;
 
 /** Cleanup conditions use target data only. Replacement lists retain their first-match order. */
-public record CleanupConfig(Blocks blocks, IllegalBlocks illegalBlocks, Entities entities) {
+public record CleanupConfig(Blocks blocks, InvalidBlocks invalidBlocks, Entities entities) {
     public CleanupConfig {
         Objects.requireNonNull(blocks, "blocks");
-        Objects.requireNonNull(illegalBlocks, "illegal-blocks");
+        Objects.requireNonNull(invalidBlocks, "invalid-blocks");
         Objects.requireNonNull(entities, "entities");
     }
 
@@ -22,8 +22,8 @@ public record CleanupConfig(Blocks blocks, IllegalBlocks illegalBlocks, Entities
     }
 
     /** Independent of blocks.enabled; unmatched invalid blocks become air. */
-    public record IllegalBlocks(boolean enabled, List<ReplacementRule<BlockContext>> replaceBlocks) {
-        public IllegalBlocks { replaceBlocks = List.copyOf(replaceBlocks); }
+    public record InvalidBlocks(boolean enabled, List<ReplacementRule<BlockContext>> replaceBlocks) {
+        public InvalidBlocks { replaceBlocks = List.copyOf(replaceBlocks); }
     }
 
     /** Local entity/world/chunk data from the target; biome and block data are unavailable. */

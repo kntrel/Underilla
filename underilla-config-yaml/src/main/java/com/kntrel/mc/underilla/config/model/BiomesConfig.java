@@ -9,10 +9,11 @@ public record BiomesConfig(Source source, Target target) {
         Objects.requireNonNull(target, "target");
     }
 
-    public record Source(boolean topOnly) {}
+    /** When overrideTarget is true, copied terrain uses the source biome even if preserveIf matches. */
+    public record Source(boolean topOnly, boolean overrideTarget) {}
 
     /** Bare biome/world roots still refer to source values inside this target section. */
-    public record Target(Selector<DualBiomeContext> preserveIf, boolean outsideSourceTerrain) {
+    public record Target(Selector<DualBiomeContext> preserveIf) {
         public Target { Objects.requireNonNull(preserveIf, "preserve-if"); }
     }
 }

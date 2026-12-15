@@ -29,7 +29,7 @@ class UnderillaConfigTest {
         var overrides = new WorldSource.Metadata("Reference", -64, null);
         var direct = new WorldSource.RegionDirectory(Path.of("legacy/region"), Path.of("legacy/entities"), overrides);
         var copied = new WorldsConfig.Underground(WorldsConfig.UndergroundType.WORLD, direct);
-        assertEquals(overrides, copied.source().metadata());
+        assertEquals(overrides, copied.readFrom().metadata());
         assertThrows(NullPointerException.class, () -> new WorldsConfig.Underground(WorldsConfig.UndergroundType.WORLD, null));
         assertNotNull(new WorldsConfig.Underground(WorldsConfig.UndergroundType.VANILLA, null));
         assertThrows(IllegalArgumentException.class, () -> new WorldSource.Metadata(null, 0, -64));
@@ -41,12 +41,12 @@ class UnderillaConfigTest {
         var second = ReplacementRule.<BlockContext>of(Selector.all(), "dirt");
         var mutable = new ArrayList<>(List.of(first, second));
         var cleanup = new CleanupConfig.Blocks(true, mutable, mutable);
-        var illegal = new CleanupConfig.IllegalBlocks(true, mutable);
-        var source = new WorldsConfig.Source(new WorldSource.RegionDirectory(Path.of("region")), mutable);
+        var invalid = new CleanupConfig.InvalidBlocks(true, mutable);
+        var source = new WorldsConfig.Surface(new WorldSource.RegionDirectory(Path.of("region")), mutable);
         mutable.clear();
         assertEquals(List.of(first, second), cleanup.supportBlocks());
         assertEquals(List.of(first, second), cleanup.replaceBlocks());
-        assertEquals(List.of(first, second), illegal.replaceBlocks());
+        assertEquals(List.of(first, second), invalid.replaceBlocks());
         assertEquals(List.of(first, second), source.replaceBlocks());
         assertThrows(UnsupportedOperationException.class, () -> source.replaceBlocks().clear());
     }
@@ -54,8 +54,8 @@ class UnderillaConfigTest {
     @Test
     void rejectsInvalidAdaptiveDepthsAndCacheSizes() {
         assertThrows(IllegalArgumentException.class, () -> new MergeConfig.AdaptiveDepth(true, 2, 3));
-        assertThrows(IllegalArgumentException.class, () -> new MergeConfig.Surface(1,
-                new MergeConfig.AdaptiveDepth(true, 10, 2), Selector.none()));
+        assertThrows(IllegalArgumentException.class, () -> new MergeConfig.Terrain(1,
+                new MergeConfig.AdaptiveDepth(true, 10, 2), Selector.none(), Selector.none()));
         assertThrows(IllegalArgumentException.class, () -> new PerformanceConfig.Cache(0, 64));
     }
 }

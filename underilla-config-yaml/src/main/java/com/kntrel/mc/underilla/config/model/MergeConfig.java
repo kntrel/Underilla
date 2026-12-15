@@ -4,15 +4,14 @@ import com.kntrel.mc.underilla.config.context.BlockContext;
 import com.kntrel.mc.underilla.config.context.DualBlockContext;
 import java.util.Objects;
 
-public record MergeConfig(Strategy strategy, Absolute absolute, Surface surface, Selector<DualBlockContext> keepSourceIf) {
+public record MergeConfig(Strategy strategy, Absolute absolute, Terrain terrain) {
     public MergeConfig {
         Objects.requireNonNull(strategy, "strategy");
         Objects.requireNonNull(absolute, "absolute");
-        Objects.requireNonNull(surface, "surface");
-        Objects.requireNonNull(keepSourceIf, "keep-source-if");
+        Objects.requireNonNull(terrain, "terrain");
     }
 
-    public enum Strategy { SURFACE, ABSOLUTE, NONE }
+    public enum Strategy { TERRAIN, ABSOLUTE, NONE }
 
     public record Absolute(int boundary, int depth) {
         public Absolute {
@@ -20,13 +19,15 @@ public record MergeConfig(Strategy strategy, Absolute absolute, Surface surface,
         }
     }
 
-    public record Surface(int depth, AdaptiveDepth adaptiveDepth, Selector<BlockContext> passthroughBlockIf) {
-        public Surface {
-            if (depth < 0) throw new IllegalArgumentException("surface.depth must not be negative");
+    public record Terrain(int depth, AdaptiveDepth adaptiveDepth, Selector<BlockContext> notGroundIf,
+                          Selector<DualBlockContext> keepIf) {
+        public Terrain {
+            if (depth < 0) throw new IllegalArgumentException("terrain.depth must not be negative");
             Objects.requireNonNull(adaptiveDepth, "adaptive-depth");
-            Objects.requireNonNull(passthroughBlockIf, "passthrough-block-if");
+            Objects.requireNonNull(notGroundIf, "not-ground-if");
+            Objects.requireNonNull(keepIf, "keep-if");
             if (adaptiveDepth.minHiddenDepth() > depth) {
-                throw new IllegalArgumentException("min-hidden-depth must not exceed surface.depth");
+                throw new IllegalArgumentException("min-hidden-depth must not exceed terrain.depth");
             }
         }
     }

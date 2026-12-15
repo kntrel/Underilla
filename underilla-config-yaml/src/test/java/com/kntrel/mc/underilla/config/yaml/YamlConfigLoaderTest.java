@@ -75,9 +75,10 @@ class YamlConfigLoaderTest {
         assertEquals(AreaConfig.defaults(), config.area());
         assertEquals(PerformanceConfig.defaults(), config.performance());
         assertEquals(DiagnosticsConfig.defaults(), config.diagnostics());
-        assertEquals(MergeConfig.Strategy.SURFACE, config.merge().strategy());
-        assertFalse(config.merge().keepSourceIf().test(null));
-        assertTrue(config.merge().surface().passthroughBlockIf().test(null));
+        assertEquals(MergeConfig.Strategy.TERRAIN, config.merge().strategy());
+        assertFalse(config.merge().terrain().keepIf().test(null));
+        assertTrue(config.merge().terrain().notGroundIf().test(null));
+        assertTrue(config.biomes().source().overrideTarget());
         assertTrue(config.biomes().target().preserveIf().test(null));
         assertTrue(config.generation().structures().allowIf().test(null));
         assertEquals(3, config.cleanup().blocks().supportBlocks().size());
@@ -113,7 +114,7 @@ class YamlConfigLoaderTest {
             return true;
         })).load("""
                 worlds:
-                  source:
+                  surface:
                     replace-blocks:
                       - if: local-rule
                         with: stone
@@ -124,7 +125,7 @@ class YamlConfigLoaderTest {
                         with: stone
                 """);
         assertEquals(2, sharedCalls.get());
-        assertTrue(config.worlds().source().replaceBlocks().getFirst().condition().test(null));
+        assertTrue(config.worlds().surface().replaceBlocks().getFirst().condition().test(null));
         assertTrue(config.cleanup().blocks().supportBlocks().getFirst().condition().test(null));
     }
 
@@ -132,15 +133,15 @@ class YamlConfigLoaderTest {
     void singleAndDualContextsResolveTheirOwnCompilers() {
         var config = loader.withCompiler(BlockContext.class, stubCompiler(_ -> false))
                 .withCompiler(DualBlockContext.class, stubCompiler(_ -> true)).loadDefaults();
-        assertFalse(config.merge().surface().passthroughBlockIf().test(null));
+        assertFalse(config.merge().terrain().notGroundIf().test(null));
         assertFalse(config.cleanup().blocks().supportBlocks().getFirst().condition().test(null));
-        assertTrue(config.merge().keepSourceIf().test(null));
+        assertTrue(config.merge().terrain().keepIf().test(null));
     }
 
     @Test
     void missingContextCompilerFailsWithTheSettingPath() {
         var missing = assertThrows(ConfigMappingException.class, () -> new YamlConfigLoader().loadDefaults());
-        assertEquals("merge.surface.passthrough-block-if[0]", missing.path());
+        assertEquals("merge.terrain.not-ground-if[0]", missing.path());
         assertTrue(missing.getMessage().contains("No DSL compiler"));
     }
 
@@ -235,14 +236,13 @@ class YamlConfigLoaderTest {
                   strategy: AbSoLuTe
                   absolute:
                     boundary: 80
-                  surface:
+                  terrain:
                     adaptive-depth:
                       enabled: false
                 biomes:
                   source:
                     top-only: false
-                  target:
-                    outside-source-terrain: false
+                    override-target: false
                 generation:
                   population:
                     enabled: false
@@ -264,12 +264,12 @@ class YamlConfigLoaderTest {
                 """);
         var defaults = loader.loadDefaults();
         assertEquals(new WorldsConfig.Target("merged", "VoidWorldGenerator"), config.worlds().target());
-        assertEquals(defaults.worlds().source(), config.worlds().source());
+        assertEquals(defaults.worlds().surface(), config.worlds().surface());
         assertEquals(MergeConfig.Strategy.ABSOLUTE, config.merge().strategy());
         assertEquals(new MergeConfig.Absolute(80, 8), config.merge().absolute());
-        assertFalse(config.merge().surface().adaptiveDepth().enabled());
+        assertFalse(config.merge().terrain().adaptiveDepth().enabled());
         assertFalse(config.biomes().source().topOnly());
-        assertFalse(config.biomes().target().outsideSourceTerrain());
+        assertFalse(config.biomes().source().overrideTarget());
         assertFalse(config.generation().population().enabled());
         assertTrue(config.generation().carvers().enabled());
         assertFalse(config.generation().carvers().preserveLiquids());
@@ -285,8 +285,8 @@ class YamlConfigLoaderTest {
     void mapsDirectAndSavedWorldSourcesWithFlattenedMetadata() {
         var config = loader.load("""
                 worlds:
-                  source:
-                    source:
+                  surface:
+                    read-from:
                       region-path: legacy/region
                       entities-path: legacy/entities
                       name: Legacy source
@@ -294,15 +294,15 @@ class YamlConfigLoaderTest {
                       max-height: 256
                   underground:
                     type: world
-                    source:
+                    read-from:
                       world-path: generated
                       dimension: custom:deep
                       min-height: -128
                 """);
         assertEquals(new WorldSource.RegionDirectory(Path.of("legacy/region"), Path.of("legacy/entities"),
-                new WorldSource.Metadata("Legacy source", 0, 256)), config.worlds().source().source());
+                new WorldSource.Metadata("Legacy source", 0, 256)), config.worlds().surface().readFrom());
         assertEquals(new WorldSource.SavedWorld(Path.of("generated"), ID.of("custom:deep"), null,
-                new WorldSource.Metadata(null, -128, null)), config.worlds().underground().source());
+                new WorldSource.Metadata(null, -128, null)), config.worlds().underground().readFrom());
         assertEquals(WorldsConfig.UndergroundType.WORLD, config.worlds().underground().type());
     }
 
@@ -310,14 +310,14 @@ class YamlConfigLoaderTest {
     void omittedDimensionDefaultsToOverworldAndSourceMayBeNullForVanilla() {
         var config = loader.load("""
                 worlds:
-                  source:
-                    source:
+                  surface:
+                    read-from:
                       world-path: custom
                   underground:
-                    source: null
+                    read-from: null
                 """);
-        assertEquals(ID.of("minecraft:overworld"), ((WorldSource.SavedWorld) config.worlds().source().source()).dimension());
-        assertNull(config.worlds().underground().source());
+        assertEquals(ID.of("minecraft:overworld"), ((WorldSource.SavedWorld) config.worlds().surface().readFrom()).dimension());
+        assertNull(config.worlds().underground().readFrom());
     }
 
     @Test
@@ -343,18 +343,18 @@ class YamlConfigLoaderTest {
     void normalizesSelectorBooleansFoldedScalarsAndListsWhileRetainingReplacementOrder() {
         var config = loader.load("""
                 worlds:
-                  source:
+                  surface:
                     replace-blocks:
                       - if: block.id = @minecraft:sand
                         with: sandstone
                       - if: [false, true]
                         with: minecraft:dirt
                 merge:
-                  surface:
-                    passthrough-block-if: []
-                  keep-source-if: >-
-                    block.id = @minecraft:stone
-                    and target.block.id != @minecraft:air
+                  terrain:
+                    not-ground-if: []
+                    keep-if: >-
+                      block.id = @minecraft:stone
+                      and target.block.id != @minecraft:air
                 biomes:
                   target:
                     preserve-if: false
@@ -371,24 +371,24 @@ class YamlConfigLoaderTest {
                     replace-blocks:
                       - if: true
                         with: air
-                  illegal-blocks:
+                  invalid-blocks:
                     replace-blocks: []
                   entities:
                     remove-if: false
                 """);
-        var rules = config.worlds().source().replaceBlocks();
+        var rules = config.worlds().surface().replaceBlocks();
         assertEquals(ID.of("minecraft:sandstone"), rules.getFirst().with());
         assertTrue(rules.getFirst().condition().test(null));
         assertTrue(rules.get(1).condition().test(null));
         assertEquals(ID.of("minecraft:dirt"), rules.get(1).with());
-        assertFalse(config.merge().surface().passthroughBlockIf().test(null));
-        assertTrue(config.merge().keepSourceIf().test(null));
+        assertFalse(config.merge().terrain().notGroundIf().test(null));
+        assertTrue(config.merge().terrain().keepIf().test(null));
         assertFalse(config.biomes().target().preserveIf().test(null));
         assertTrue(config.generation().structures().allowIf().test(null));
         assertTrue(config.generation().carvers().allowIf().test(null));
         assertTrue(config.cleanup().blocks().supportBlocks().isEmpty());
         assertEquals(ID.of("minecraft:air"), config.cleanup().blocks().replaceBlocks().getFirst().with());
-        assertTrue(config.cleanup().illegalBlocks().replaceBlocks().isEmpty());
+        assertTrue(config.cleanup().invalidBlocks().replaceBlocks().isEmpty());
         assertFalse(config.cleanup().entities().removeIf().test(null));
         assertThrows(UnsupportedOperationException.class, () -> rules.clear());
     }
@@ -399,7 +399,7 @@ class YamlConfigLoaderTest {
             area: {min-z: 1} | area.min-z
             area: {max-y: -128} | area
             merge: {strategy: experimental} | merge.strategy
-            merge: {surface: {adaptive-depth: {max-depth: 1}}} | merge.surface.adaptive-depth
+            merge: {terrain: {adaptive-depth: {max-depth: 1}}} | merge.terrain.adaptive-depth
             performance: {cache: {chunks: 0}} | performance.cache
             performance: {cache: {chunks: 1.5}} | performance.cache.chunks
             diagnostics: {debug: 'true'} | diagnostics.debug
@@ -411,13 +411,13 @@ class YamlConfigLoaderTest {
             generation: {structures: {allow-if: ['']}} | generation.structures.allow-if[0]
             generation: {structures: {allow-if: null}} | generation.structures.allow-if
             generation: {structures: {allow-iff: true}} | generation.structures.allow-iff
-            worlds: {source: {source: {region-path: region, world-path: world}}} | worlds.source.source
-            worlds: {source: {source: {region-path: region, dimension: overworld}}} | worlds.source.source
-            worlds: {source: {source: {dimension: Bad:ID}}} | worlds.source.source.dimension
-            worlds: {source: {source: {region-path: null}}} | worlds.source.source.region-path
-            worlds: {source: {source: {min-height: 320, max-height: 0}}} | worlds.source.source
-            worlds: {source: {source: null}} | worlds.source
-            worlds: {underground: {type: world, source: null}} | worlds.underground
+            worlds: {surface: {read-from: {region-path: region, world-path: world}}} | worlds.surface.read-from
+            worlds: {surface: {read-from: {region-path: region, dimension: overworld}}} | worlds.surface.read-from
+            worlds: {surface: {read-from: {dimension: Bad:ID}}} | worlds.surface.read-from.dimension
+            worlds: {surface: {read-from: {region-path: null}}} | worlds.surface.read-from.region-path
+            worlds: {surface: {read-from: {min-height: 320, max-height: 0}}} | worlds.surface.read-from
+            worlds: {surface: {read-from: null}} | worlds.surface
+            worlds: {underground: {type: world, read-from: null}} | worlds.underground
             cleanup: {blocks: {replace-blocks: [{if: true}]}} | cleanup.blocks.replace-blocks[0].with
             cleanup: {blocks: {replace-blocks: [{with: stone}]}} | cleanup.blocks.replace-blocks[0].if
             cleanup: {blocks: {replace-blocks: [{if: true, with: Bad:ID}]}} | cleanup.blocks.replace-blocks[0].with

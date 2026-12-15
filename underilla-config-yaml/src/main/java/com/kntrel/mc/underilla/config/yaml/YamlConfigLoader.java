@@ -122,8 +122,7 @@ public final class YamlConfigLoader {
     }
 
     private UnderillaConfig map(Object document, Object defaults) {
-        return (UnderillaConfig) convert(document == null ? Map.of() : document,
-                UnderillaConfig.class, defaults, "$");
+        return (UnderillaConfig) convert(document == null ? Map.of() : document, UnderillaConfig.class, defaults, "$");
     }
 
     private Object convert(Object value, Type type, Object fallback, String path) {

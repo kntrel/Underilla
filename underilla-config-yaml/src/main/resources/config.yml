@@ -1,71 +1,81 @@
-# UCEL selections --------------------------------------------------------------
-# UCEL means Underilla Configuration Expression Language.
-# Selectors accept one boolean expression or a list of expressions joined by OR.
-# An empty list matches nothing; true matches everything; false matches nothing.
-# Single-world contexts expose local roots: block, biome, world, chunk, structure,
-# or entity, according to the context. The setting determines which world's data is supplied.
-# Dual-world contexts expose source and target. Bare block, biome, and world alias
-# source.block, source.biome, and source.world in those contexts.
-# structure and entity refer to the candidate being evaluated.
-# chunk refers to the evaluated chunk. Each selector lists its available roots.
-# @namespace:name is a resource ID; tagged checks a tag; match checks a full-ID
-# regular expression. Tags must be supplied by Minecraft or an installed data pack.
-# Resource IDs may omit the namespace: @doors means @minecraft:doors.
-# Replacement rules run in order; the first matching if selects the literal ID in with.
+# Underilla copies the landscape from a source world into a new target world
+# and can fill the space beneath it with Minecraft caves or another saved world.
+# Start with worlds and area to choose what to copy and where to put it.
+
+# Writing rules
+# The "UCEL with scope" label on top of 'if' ending settings marks a
+# UCEL (Underilla Configuration Expression Language) selector.
+# Use true for everything, false or [] for nothing, or a list to match any entry.
+# Use the '@' prefix for a Minecraft ID. Example: '@minecraft:sand'.
+# IDs without a namespace default to 'minecraft'. '@stone' means '@minecraft:stone'.
+# For example, "block = @sand" matches sand and "block tagged @logs" matches logs.
+# The 'match' operator tests a regular expression against the full namespaced ID.
+# Replacement lists use the first matching if.
+
+# UCEL scopes
+#   world      exposes world and chunk
+#   biome      includes world scope and adds biome
+#   block      includes biome scope and adds block
+#   structure  includes biome scope and adds structure
+#   entity     includes world scope and adds entity
+#
+#   dual-world gives source and target each a world scope
+#   dual-biome gives source and target each a biome scope
+#   dual-block gives source and target each a block scope
+#
+# (source) means the saved surface world. (target) means the generated world.
+# In dual scopes, use source.biome or target.biome to choose a side.
+# Bare names such as biome and chunk refer to the source.
+# Some values depend on what Minecraft supplies at that stage.
 
 # Worlds -----------------------------------------------------------------------
 worlds:
   target:
-    # Name of the destination world receiving the merged terrain.
+    # Name of the world Underilla will generate.
     name: world
-    # Generator for chunks outside the surface source.
-    # VoidWorldGenerator creates empty chunks; VANILLA uses vanilla generation.
-    # An installed generator plugin's name is also accepted.
+    # How to fill chunks outside the area copied from the surface world.
+    # Use VANILLA for normal Minecraft terrain or the name of an installed world
+    # generator plugin. VoidWorldGenerator, if installed, creates empty chunks.
     outside-generator: VANILLA
 
-  source:
-    source:
-      # Select a saved world and dimension. Relative paths start at the server root.
-      # Dimension IDs without a namespace default to minecraft.
-      # For this layout, terrain is read from:
-      # world_surface/dimensions/minecraft/overworld/region
+  surface:
+    read-from:
+      # The saved world that provides the landscape. Relative paths start in the server directory.
       world-path: world_surface
       dimension: minecraft:overworld
 
-      # Alternative: replace world-path and dimension with a direct region path.
-      # Use this for older world layouts or separately stored region files.
-      # Do not combine both source forms.
+      # For an older save or a folder of .mca files, point the following setting to the region folder
+      # and comment the 'world-path' and 'dimension' settings
       # region-path: world_surface/region
 
-      # Entity data is resolved from the selected world and dimension.
-      # For a direct region source, provide its entity directory explicitly.
+      # If you use region-path and want to copy saved entities, provide the
+      # matching entities folder. A world-path normally locates it automatically.
       # entities-path: world_surface/entities
 
-      # Metadata is read from level.dat where available and inferred from the
-      # source layout and dimension type. Override only missing or incorrect values.
-      # Custom dimension types with unknown bounds require min-height/max-height.
-      # max-height is exclusive. These describe the source, not the output area.
+      # Optional overrides if Underilla cannot determine these values from the
+      # save. For a custom dimension with unknown height limits, supply both
+      # limits. The highest block in this example is at Y=319.
       # name: "Surface reference"
       # min-height: -64
       # max-height: 320
 
-    # Replace source blocks while copying, before final cleanup.
-    # Scope for each if: block, biome, world, and chunk, supplied from the source.
-    # Example:
+    # Change selected blocks as they are copied from the surface world.
+    # For example, turn sand into sandstone as it is copied.
     #   - if: block.id = @minecraft:sand
     #     with: minecraft:sandstone
+    # UCEL with scope block (source) for each if
     replace-blocks: []
 
   underground:
-    # vanilla: generate new underground; world: copy it from the source below.
+    # Use vanilla to generate new underground terrain. Use world to copy
+    # underground blocks from the saved world below.
     type: vanilla
-    # Used only when type is world. Supports the same source forms and metadata
-    # overrides as worlds.source.source. Source-world biome transfer remains
-    # unsupported; this selects the underground block source only.
-    source:
+    # When type is world, choose a saved world or region folder just as you
+    # would for the surface. This selects where underground blocks come from.
+    read-from:
       world-path: world_caves
       dimension: minecraft:overworld
-      # Alternative to world-path and dimension:
+      # To read a region folder directly, replace world-path and dimension:
       # region-path: world_caves/region
       # name: "Underground reference"
       # min-height: -64
@@ -73,48 +83,42 @@ worlds:
 
 # Area -------------------------------------------------------------------------
 area:
-  # Horizontal block coordinates: minimum inclusive, maximum exclusive.
-  # X/Z bounds must be multiples of 16. Keep a small area for initial test runs.
-  # Each X/Z bound also accepts auto, inferred from the source region-file bounds;
-  # those bounds can include missing chunks within a partially filled region.
+  # Rectangle to merge, in block coordinates. The minimum is included and the
+  # maximum is excluded. The defaults cover X=0 through 511 and Z=0 through 511.
+  # Use multiples of 16 so the edges line up with chunks. Set any X/Z limit to
+  # auto to take that edge from the surface world's region files. It may include
+  # empty chunks near the edge. Use a small rectangle for your first test run.
   min-x: 0
   min-z: 0
   max-x: 512
   max-z: 512
 
-  # Output vertical limits in blocks: minimum inclusive, maximum exclusive.
+  # Height range to merge in the target world. This example includes Y=-64
+  # through Y=319.
   min-y: -64
   max-y: 320
 
 # Merge ------------------------------------------------------------------------
 merge:
-  # surface: follow the source terrain, retaining a surface layer; recommended.
-  # absolute: copy surface terrain above a fixed Y boundary.
-  # none: copy source terrain without merging in replacement underground.
-  strategy: surface
+  # terrain: follows the surface world's height map.
+  # absolute: uses the same dividing height everywhere.
+  # none: copies the landscape without inserting replacement underground.
+  strategy: terrain
 
-  # Used only by the absolute strategy.
+  # Settings for the absolute strategy.
   absolute:
+    # Y height that divides the copied landscape above from the underground below.
     boundary: 64
+    # Reserved. The fixed-height generator currently uses boundary alone.
     depth: 8
 
-  # Used only by the surface strategy.
-  surface:
-    # Thickness of source terrain retained below its surface, in blocks.
-    depth: 8
-    adaptive-depth:
-      # Extend the retained layer beside exposed terrain to cover cliffs.
-      # Disable if this protection is unnecessary to reduce generation work.
-      enabled: true
-      # Maximum adaptive depth in blocks.
-      max-depth: 50
-      # Minimum hidden thickness in blocks; must not exceed depth or max-depth.
-      min-hidden-depth: 2
-
-    # Scan down each column until a solid block that does not match is found.
-    # Matching blocks are passed through, so trees and ice need not count as terrain.
-    # Scope: block, biome, world, and chunk, supplied from the source during this scan.
-    passthrough-block-if:
+  # Settings for the terrain strategy.
+  terrain:
+    # Tell Underilla which blocks to ignore when deciding where the ground starts.
+    # For example, skipping leaves and logs lets Underilla find the land beneath
+    # a tree. The tree can still be copied into the finished landscape.
+    # UCEL with scope block (source)
+    not-ground-if:
       - >-
         block tagged any [
           @minecraft:logs,
@@ -131,79 +135,84 @@ merge:
       - block match 'minecraft:(.*)_stem'
       - block match 'minecraft:(.*)_hyphae'
 
-  # Keep matching source blocks outside the normal merge selection.
-  # Scope: source/target.block, source/target.biome, source/target.world, and chunk.
-  # block/biome/world alias the source values; target.block is the destination value.
-  # Example: block.id = @minecraft:diamond_ore and biome.id != @minecraft:desert
-  keep-source-if: >-
-    false
+    # How many blocks of the original terrain to keep below the ground before
+    # the replacement underground begins.
+    depth: 8
+    adaptive-depth:
+      # Keep extra original terrain on cliffs and steep slopes so the new
+      # underground stays covered where the land drops away.
+      enabled: true
+      # How deep the cliff protection can extend, in blocks.
+      max-depth: 50
+      # How many blocks to keep behind an exposed face. Use a value no larger
+      # than depth or max-depth.
+      min-hidden-depth: 2
+
+    # Keep selected original blocks even where the replacement underground would
+    # normally take over. For example, preserve original diamond ore with
+    # source.block = @minecraft:diamond_ore.
+    # UCEL with scope dual-block
+    keep-if: false
 
 
 # Biomes -----------------------------------------------------------------------
-# Copy source biomes into the target, with rules for preserving selected target biomes.
+# Decide where the finished world uses the landscape's original biomes and
+# where it keeps the newly generated biomes.
 biomes:
   source:
-    # Take the source's biome from the top-most y coordinate. This saves CPU time.
-    # Practical if the source world has a 2D biome map.
-    # Set to false if your source world has 3D biomes.
+    # Use the source's top biome for the whole column. Set this to false to
+    # copy biomes at their original heights, for example to keep a cave biome
+    # beneath a forest in the source world.
     top-only: true
+    # Give the source biome priority in copied terrain, even when biomes.target.preserve-if matches.
+    override-target: true
 
   target:
-    # Preserve matching target biomes instead of overwriting them with source biomes.
-    # Scope: source/target.biome, source/target.world, and chunk. No block data.
-    # biome/world alias the source values, including inside this target section.
-    # Example: target.biome tagged @minecraft:caves and biome.id != @minecraft:desert
+    # Keep matching biomes from the generated world.
+    # Disable biomes.source.override-target for more control.
+    # UCEL with scope dual-biome
     preserve-if: target.biome tagged @minecraft:caves
-    # Restrict preservation to outside terrain merged from the source.
-    # When true, source biomes take precedence inside that terrain even if preserve-if matches.
-    # When false, preserve-if may also retain target biomes inside source terrain.
-    outside-source-terrain: true
 
 # Generation -------------------------------------------------------------------
-# This section customizes Minecraft's world generation stages
+# Choose what Minecraft can add to the finished world.
 generation:
   population:
-    # Allow vanilla features/decorations and generation-time mob spawning.
-    # Features include trees, flowers, and ores; customize them with datapacks.
+    # Allow Minecraft to add features such as trees, flowers, and ores, and
+    # spawn mobs while generating chunks. Data packs can customize the features.
     enabled: true
 
   structures:
-    # Allow vanilla and data pack structures to be generated.
+    # Allow Minecraft and data pack structures, such as villages and monuments.
     enabled: true
-    # Allow matching structures. Scope: structure, biome, world, and chunk, from the target.
-    # The biome is sampled at the structure evaluation position when available.
-    # structure.id identifies its type; structure.origin exposes global x/y/z.
-    # structure.bounds exposes minX/minY/minZ, maxX/maxY/maxZ, width/height/depth.
-    # Source values and block data are unavailable.
-    # Example: structure.id != @minecraft:monument
-    allow-if: >-
-      true
+    # For example, use structure.id != @minecraft:monument to allow everything
+    # except ocean monuments. The biome and structure origin depend on what
+    # Minecraft supplies for the candidate.
+    # structure.bounds describes the structure's box, including minY and height.
+    # UCEL with scope structure (target)
+    allow-if: true
 
   carvers:
-    # Use vanilla carvers, including custom carvers configured by biome datapacks.
+    # Let Minecraft cut out caves and ravines, including ones added by data packs.
     enabled: true
 
-    # Preserve liquids when carving the surface, preventing holes in bodies of water and lava.
+    # Protect bodies of water and lava from holes cut by cave generation.
     preserve-liquids: true
 
-    # Allow carving where this biome-scoped expression matches.
-    # Scope: biome, world, and chunk, supplied from the source.
-    # Target values and block data are unavailable at this evaluation stage.
-    # Example: biome.id != @minecraft:desert
-    allow-if: >-
-      true
+    # For example, use biome.id != @minecraft:desert to skip carving in deserts.
+    # UCEL with scope biome (source)
+    allow-if: true
 
 
 
 # Cleanup ----------------------------------------------------------------------
-# Cleanup runs after merging and generation. Block cleanup adds per-block work;
-# disable unneeded passes if their corrections are unnecessary for your source.
+# Fix or remove things left behind when the terrain is combined.
 cleanup:
   blocks:
-    # Controls both support-block corrections and general replacements below.
+    # Enable both kinds of block replacements below.
     enabled: true
-    # Replace the bottom block of unsupported columns to support sand/gravel.
-    # Scope for each if: block, biome, world, and chunk, supplied from the target.
+    # Stop a column of sand or gravel from falling by turning the unsupported
+    # bottom block into something solid.
+    # UCEL with scope block (target) for each if
     support-blocks:
       - if: block = @minecraft:sand
         with: minecraft:sandstone
@@ -212,20 +221,20 @@ cleanup:
       - if: block = @minecraft:gravel
         with: minecraft:andesite
 
-    # Applied after support-block corrections. Use minecraft:air to remove blocks.
-    # Scope for each if: block, biome, world, and chunk, supplied from the target.
-    # Example:
+    # Swap blocks throughout the finished terrain. Use minecraft:air to remove
+    # a block, as shown here for leaves.
     #   - if: block.id match 'minecraft:.*_leaves'
     #     with: minecraft:air
+    # UCEL with scope block (target) for each if
     replace-blocks: []
 
-  illegal-blocks:
-    # Remove invalid leftovers such as half beds/doors, unsupported plants,
-    # and underground grass. This pass is independent of cleanup.blocks.enabled.
+  invalid-blocks:
+    # Fix leftovers such as half a door, a plant that lost its supporting block,
+    # or grass blocks left underground. This has its own on/off switch.
     enabled: true
-    # These rules select replacements only for blocks already found to be invalid.
-    # Unmatched invalid blocks become air.
-    # Scope for each if: block, biome, world, and chunk, supplied from the target.
+    # Choose what an invalid block becomes. Blocks that match none of these rules
+    # are removed.
+    # UCEL with scope block (target) for each if
     replace-blocks:
       - if: block = @minecraft:grass_block
         with: minecraft:dirt
@@ -236,46 +245,45 @@ cleanup:
 
   entities:
     enabled: true
-    # Remove matching entities currently in the target chunk.
-    # Scope: entity, world, and chunk, supplied from the target.
-    # Source values, biomes, and block data are unavailable.
-    # Example: entity.id match 'minecraft:.*_minecart'
-    remove-if: entity.id = @minecraft:item # Dropped items.
+    # Remove dropped items by default.
+    # For example, entity.id match 'minecraft:.*_minecart' matches IDs such as
+    # minecraft:chest_minecart.
+    # UCEL with scope entity (target)
+    remove-if: entity.id = @minecraft:item
 
 # Performance ------------------------------------------------------------------
 performance:
   cache:
-    # Number of source regions held in memory, including terrain/entity data.
-    # Each region covers 32 x 32 chunks. Higher values cost more memory and can
-    # help scattered access; above 16 rarely helps region-by-region generation.
-    # Minimum: 1.
+    # How many source region files to keep ready for reuse. Each covers up to
+    # 32 by 32 chunks. Increasing this may reduce disk reads and uses more memory.
+    # Minimum 1.
     region-files: 16
 
-    # Number of recently used source chunks held ready for concurrent generation
-    # and neighboring-terrain inspection. Too small causes repeated reads and
-    # calculations; larger values trade memory for speed.
-    # Minimum: 1; recommended minimum: 32.
+    # How many recently used source chunks to keep ready for reuse. Larger
+    # values use more memory and may speed up generation. Minimum 1.
     chunks: 64
 
 # Diagnostics ------------------------------------------------------------------
 diagnostics:
+  # Enable extra logging when investigating generation.
   debug: false
   # Seconds between progress messages. Values below 1 disable them.
   progress-interval-seconds: 10
 
   inspection:
-    # Capture generation stages as PNGs for one vertical slice.
-    # Adds rendering work; enable only while diagnosing generation.
+    # Save side-view images showing how the terrain changes during generation.
+    # Leave disabled for ordinary runs to avoid extra rendering work.
     enabled: false
-    # Fixed horizontal axis: z produces an X-by-Y image; x produces Z-by-Y.
+    # Choose which coordinate stays fixed. With z, the image runs along X.
+    # With x, the image runs along Z.
     axis: z
-    # Fixed world block coordinate on the selected axis.
+    # Block coordinate where the slice is taken. Here it is Z=0.
     slice-coordinate: 0
-    # First chunk coordinate on the traversed axis: X for axis z, Z for axis x.
+    # First chunk to include along the image. Here it starts at X chunk 0.
     start-chunk: 0
-    # Consecutive chunks along the traversed axis. Minimum: 1.
+    # Width of the image in chunks. Minimum 1.
     length-chunks: 32
-    # Overlay translucent biome colors on the images.
+    # Tint the image by biome.
     biome-overlay: false
-    # Directory receiving stage PNGs and the combined sequence.png.
+    # Folder for the individual stage images and the combined sequence.png.
     output: ./underilla-inspect

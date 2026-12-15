@@ -97,10 +97,10 @@ class UCELTest {
                 .withCompiler(StructureContext.class, UCEL.compilerWith(StructureContext.class))
                 .withCompiler(EntityContext.class, UCEL.compilerWith(EntityContext.class))
                 .loadDefaults();
-        var passthrough = config.merge().surface().passthroughBlockIf();
-        assertTrue(passthrough.test(context("oak_log", Set.of(ID.of("logs")))));
-        assertTrue(passthrough.test(context("oak_wood", Set.of())));
-        assertFalse(passthrough.test(context("stone", Set.of())));
+        var notGround = config.merge().terrain().notGroundIf();
+        assertTrue(notGround.test(context("oak_log", Set.of(ID.of("logs")))));
+        assertTrue(notGround.test(context("oak_wood", Set.of())));
+        assertFalse(notGround.test(context("stone", Set.of())));
         assertTrue(config.cleanup().blocks().supportBlocks().getFirst().condition().test(context("sand", Set.of())));
         assertFalse(config.cleanup().blocks().supportBlocks().getFirst().condition().test(context("stone", Set.of())));
         var cave = Biome.of(new BiomeSnapshot(ID.of("lush_caves"), 0, 0, 0), Set.of(ID.of("caves")));
