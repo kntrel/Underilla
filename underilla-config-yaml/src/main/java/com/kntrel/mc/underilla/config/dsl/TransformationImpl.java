@@ -6,20 +6,31 @@ import java.util.function.Function;
 
 record TransformationImpl<A, R>(
         TypeToken<A> inputType,
-        TypeToken<R> type,
+        Position position,
         Pattern pattern,
-        Function<A, R> compute
-) implements Transformation<A, R> {
+        Transformation.Bound<A, R> bound
+) implements Transformation<A> {
 
     TransformationImpl {
         Objects.requireNonNull(inputType, "inputType");
-        Objects.requireNonNull(type, "type");
+        Objects.requireNonNull(position, "position");
         Objects.requireNonNull(pattern, "pattern");
-        Objects.requireNonNull(compute, "compute");
+        Objects.requireNonNull(bound, "bound");
     }
 
     @Override
-    public R apply(A subject) {
-        return compute.apply(subject);
+    public Transformation.Bound<A, R> bind(String matched) {
+        Objects.requireNonNull(matched, "matched");
+        return bound;
+    }
+
+    record Bound<A, R>(TypeToken<R> type, Function<A, R> evaluator) implements Transformation.Bound<A, R> {
+        Bound {
+            Objects.requireNonNull(type, "type");
+            Objects.requireNonNull(evaluator, "evaluator");
+        }
+
+        @Override
+        public R compute(A subject) { return evaluator.apply(subject); }
     }
 }

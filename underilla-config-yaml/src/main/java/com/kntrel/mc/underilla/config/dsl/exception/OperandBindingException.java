@@ -4,7 +4,7 @@ import com.kntrel.mc.underilla.config.dsl.DefinitionSignature;
 
 import java.util.Objects;
 
-/** Failed to bind operand; the original callback failure is retained as the cause. */
+/** Failed to bind an operand or transformation. The original callback failure is retained as the cause. */
 public final class OperandBindingException extends DslCompilationException {
     private static final long serialVersionUID = 1L;
     private final DefinitionSignature definition;
@@ -15,7 +15,8 @@ public final class OperandBindingException extends DslCompilationException {
     public DefinitionSignature definition() { return definition; }
     @Override
     public String getMessage() {
-        return diagnostic("Failed to bind operand '" + offendingText() + "' at " + cursor()
+        String kind = definition.kind() == DefinitionSignature.Kind.TRANSFORMATION ? "transformation" : "operand";
+        return diagnostic("Failed to bind " + kind + " '" + offendingText() + "' at " + cursor()
                 + " as " + Diagnostics.signature(definition) + ": " + Diagnostics.cause(getCause()));
     }
 }

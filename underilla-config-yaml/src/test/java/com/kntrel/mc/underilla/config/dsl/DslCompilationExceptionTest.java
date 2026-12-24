@@ -110,7 +110,7 @@ class DslCompilationExceptionTest {
         assertTrue(operator.candidates().size() >= 2);
         assertTrue(operator.getMessage().contains("Ambiguous operator at 1: '+' for (java.lang.Integer, java.lang.Integer)"));
         assertTrue(operator.getMessage().contains("matching definitions: operator (java.lang.Integer, java.lang.Integer) -> java.lang.Integer"));
-        var transformation = Transformation.of(Integer.class, Integer.class, Pattern.keyword("twice"), value -> value * 2);
+        var transformation = Transformation.prefix(Integer.class, Integer.class, Pattern.keyword("twice"), value -> value * 2);
         var transformations = Compiler.of(Grammar.with(Void.class).standard()
                 .transformation(transformation).transformation(transformation).done());
         var prefix = assertThrows(AmbiguousTransformationException.class, () -> transformations.compile("twice 1", Object.class));

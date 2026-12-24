@@ -35,9 +35,9 @@ final class GrammarStd {
             TypeLiteral.of(String.class, Pattern.delimited("'", "'"), GrammarStd::string));
 
     static final List<Operation<?, ?, ?>> OPERATIONS = operations();
-    static final List<Transformation<?, ?>> TRANSFORMATIONS = List.of(
-            Transformation.of(Boolean.class, Boolean.class, Pattern.keyword("not"), value -> !value),
-            Transformation.of(Boolean.class, Boolean.class, Pattern.literal("!"), value -> !value));
+    static final List<Transformation<?>> TRANSFORMATIONS = List.of(
+            Transformation.prefix(Boolean.class, Boolean.class, Pattern.keyword("not"), value -> !value),
+            Transformation.prefix(Boolean.class, Boolean.class, Pattern.literal("!"), value -> !value));
 
     private GrammarStd() {}
 

@@ -30,6 +30,61 @@ class CompilerTest {
     private static final Grammar<Void> ARITHMETIC = Grammar.with(Void.class).standard().done();
 
     @Test
+    void implicitConversionsAdaptOperandsAndResultsAtEvaluationTime() throws Exception {
+        AtomicInteger conversions = new AtomicInteger();
+        var grammar = Grammar.with(String.class).standard()
+                .runtime(String.class, Pattern.keyword("value"), Function.identity())
+                .implicitConversion(String.class, Integer.class, value -> {
+                    conversions.incrementAndGet();
+                    return Integer.valueOf(value);
+                })
+                .implicitConversion(String.class, Boolean.class, Boolean::valueOf)
+                .done();
+        var compiler = Compiler.of(grammar);
+        var comparison = compiler.compile("value >= 5", Boolean.class);
+        var negation = compiler.compile("not value", Boolean.class);
+        var result = Compiler.of(grammar.withoutRuntimeValues()).compile("'5'", Number.class);
+
+        assertEquals(0, conversions.get());
+        assertTrue(comparison.apply("5"));
+        assertFalse(comparison.apply("4"));
+        assertFalse(negation.apply("true"));
+        assertEquals(5, result.apply(null));
+        assertEquals(3, conversions.get());
+    }
+
+    @Test
+    void directOverloadsTakePrecedenceOverMoreSpecificConvertedOverloads() throws Exception {
+        Pattern test = Pattern.keyword("test");
+        var compiler = Compiler.of(Grammar.with(Void.class).standard()
+                .implicitConversion(String.class, Integer.class, Integer::valueOf)
+                .operation(Object.class, Object.class, Boolean.class, test, (left, right) -> true)
+                .operation(Number.class, Number.class, Boolean.class, test, (left, right) -> false)
+                .transformation(Object.class, Boolean.class, test, value -> true)
+                .transformation(Number.class, Boolean.class, test, value -> false)
+                .done());
+
+        assertTrue(compiler.compile("'5' test 5", Boolean.class).apply(null));
+        assertTrue(compiler.compile("test '5'", Boolean.class).apply(null));
+    }
+
+    @Test
+    void implicitConversionsTryExactPairsBeforeAssignablePairs() throws Exception {
+        var compiler = Compiler.of(Grammar.with(Void.class).standard()
+                .implicitConversion(CharSequence.class, Integer.class, value -> value.length())
+                .implicitConversion(String.class, Number.class, Integer::valueOf)
+                .done());
+
+        assertEquals(42, compiler.compile("'42'", Number.class).apply(null));
+        assertEquals(2, compiler.compile("'42'", Integer.class).apply(null));
+
+        var assignable = Compiler.of(Grammar.with(Void.class).standard()
+                .implicitConversion(CharSequence.class, Integer.class, value -> value.length())
+                .done());
+        assertEquals(2, assignable.compile("'42'", Number.class).apply(null));
+    }
+
+    @Test
     void emptyListsInferTheirTypeFromTheExpectedResult() throws Exception {
         Compiler<Void> compiler = new Compiler<>(ARITHMETIC);
         assertEquals(List.of(), compiler.compile("[]", new TypeToken<List<String>>() {}).apply(null));
@@ -71,13 +126,13 @@ class CompilerTest {
         Operation<Boolean, List<Integer>, Integer> integerCount = Operation.of(TypeToken.of(Boolean.class), integers,
                 TypeToken.of(Integer.class), Pattern.keyword("count"), (flag, values) -> values.size());
         Compiler<Void> single = Compiler.of(Grammar.with(Void.class).standard().operation(stringCount)
-                .transformation(Transformation.of(strings, TypeToken.of(Integer.class), Pattern.keyword("size"), List::size)).done());
+                .transformation(Transformation.prefix(strings, TypeToken.of(Integer.class), Pattern.keyword("size"), List::size)).done());
         assertEquals(0, single.compile("true count []", Integer.class).apply(null));
         assertEquals(0, single.compile("size []", Integer.class).apply(null));
         Compiler<Void> ambiguous = Compiler.of(Grammar.with(Void.class).standard()
                 .operation(stringCount).operation(integerCount)
-                .transformation(Transformation.of(strings, TypeToken.of(Integer.class), Pattern.keyword("size"), List::size))
-                .transformation(Transformation.of(integers, TypeToken.of(Integer.class), Pattern.keyword("size"), List::size)).done());
+                .transformation(Transformation.prefix(strings, TypeToken.of(Integer.class), Pattern.keyword("size"), List::size))
+                .transformation(Transformation.prefix(integers, TypeToken.of(Integer.class), Pattern.keyword("size"), List::size)).done());
         assertTrue(assertThrows(DslCompilationException.class,
                 () -> ambiguous.compile("true count []", Integer.class)).getMessage().contains("Ambiguous operator"));
         assertTrue(assertThrows(DslCompilationException.class,
