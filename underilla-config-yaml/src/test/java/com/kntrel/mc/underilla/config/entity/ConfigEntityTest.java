@@ -10,9 +10,9 @@ import com.kntrel.mc.underilla.config.property.Properties;
 import com.kntrel.mc.underilla.config.property.Property;
 import com.kntrel.mc.underilla.config.property.PropertyRepository;
 import com.kntrel.mc.underilla.core.api.ID;
+import com.kntrel.mc.underilla.core.api.State;
 import com.kntrel.mc.underilla.core.api.scope.*;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -21,14 +21,14 @@ import org.junit.jupiter.api.Test;
 
 class ConfigEntityTest {
     private static final BlockSnapshot BLOCK = new BlockSnapshot(-31, 40, 50, ID.of("minecraft:oak_slab"),
-            false, true, false, true, true);
+            false, true, true, true, true, new State(Map.of("waterlogged", "true", "type", "bottom")));
 
     @Test
     void snapshotFactoriesExposeIndependentAndNestedPropertiesThroughTheRepository() {
         World world = World.of(new WorldSnapshot("generated", ID.of("overworld"), -64, 320, 123));
         Chunk chunk = Chunk.of(ChunkSnapshot.of(-2, 3), world);
         Biome biome = Biome.of(new BiomeSnapshot(ID.of("plains"), -8, 10, 12), Set.of());
-        Block block = Block.of(BLOCK, Set.of(), true, Map.of("waterlogged", true));
+        Block block = Block.of(BLOCK, Set.of());
         Entity entity = Entity.of(new EntitySnapshot(ID.of("item")), Set.of());
         Structure structure = Structure.of(StructureSnapshot.of(ID.of("mineshaft"), -31, 40, 50,
                 new StructureSnapshot.Bounds(-32, 35, 48, -16, 55, 64)), Set.of());
@@ -53,6 +53,8 @@ class ConfigEntityTest {
         assertEquals(1, block.localX());
         assertEquals(2, block.localZ());
         assertTrue(block.waterlogged());
+        assertSame(BLOCK.state(), properties.get(Block.class, "state", State.class).orElseThrow().get(block));
+        assertTrue(properties.get(Block.class, "waterlogged", boolean.class).orElseThrow().get(block));
         assertEquals(ID.of("item"), entity.id());
         assertEquals(-31, structure.origin().x());
         assertEquals(16.0, structure.bounds().width());
@@ -66,29 +68,25 @@ class ConfigEntityTest {
     }
 
     @Test
-    void factoriesFreezeTagsAndTypedBlockStateWithoutRetainingMutableCollections() {
+    void factoriesFreezeTagsAndReuseSnapshotState() {
         ID tag = ID.of("example:selected");
         Set<ID> tags = new HashSet<>(Set.of(tag));
-        Map<String, Object> state = new HashMap<>(Map.of("waterlogged", true, "level", 3, "facing", "north"));
         Biome biome = Biome.of(new BiomeSnapshot(ID.of("plains")), tags);
-        Block block = Block.of(BLOCK, tags, true, state);
+        Block block = Block.of(BLOCK, tags);
         Entity entity = Entity.of(new EntitySnapshot(ID.of("item")), tags);
         Structure structure = Structure.of(StructureSnapshot.of(ID.of("mineshaft")), tags);
         tags.clear();
-        state.clear();
         assertEquals(Set.of(tag), biome.tags());
         assertEquals(Set.of(tag), block.tags());
         assertEquals(Set.of(tag), entity.tags());
         assertEquals(Set.of(tag), structure.tags());
-        assertEquals(Map.of("waterlogged", true, "level", 3, "facing", "north"), block.state());
+        assertSame(BLOCK.state(), block.state());
         assertThrows(UnsupportedOperationException.class, () -> block.state().clear());
         assertThrows(UnsupportedOperationException.class, () -> block.tags().clear());
     }
 
     @Test
-    void invalidStateValuesAreRejectedAndUnavailableStructureDetailsRemainNull() {
-        assertThrows(IllegalArgumentException.class, () -> Block.of(BLOCK, Set.of(), false, Map.of("level", 1.5)));
-        assertThrows(IllegalArgumentException.class, () -> Block.of(BLOCK, Set.of(), false, Map.of("nested", List.of(1))));
+    void unavailableStructureDetailsRemainNull() {
         var structure = Structure.of(StructureSnapshot.of(ID.of("mineshaft")), Set.of());
         assertNull(structure.origin());
         assertNull(structure.bounds());

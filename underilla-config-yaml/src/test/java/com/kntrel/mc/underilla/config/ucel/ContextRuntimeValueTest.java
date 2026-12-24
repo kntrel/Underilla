@@ -26,7 +26,6 @@ import com.kntrel.mc.underilla.core.api.scope.BlockSnapshot;
 import com.kntrel.mc.underilla.core.api.scope.WorldSnapshot;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -50,7 +49,7 @@ class ContextRuntimeValueTest {
     private static BlockContext context(int x, boolean solid) {
         var world = World.of(new WorldSnapshot("test", ID.of("overworld"), -64, 320, 41));
         var block = Block.of(new BlockSnapshot(x, 20, 0, ID.of("stone"), !solid, solid, false, false, true),
-                Set.of(), false, Map.of());
+                Set.of());
         return BlockContext.of(world, null, null, block);
     }
 

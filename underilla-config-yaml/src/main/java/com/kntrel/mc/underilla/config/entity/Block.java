@@ -3,14 +3,14 @@ package com.kntrel.mc.underilla.config.entity;
 import com.kntrel.mc.underilla.config.property.Prop;
 import com.kntrel.mc.underilla.core.api.GenerationConstants;
 import com.kntrel.mc.underilla.core.api.ID;
+import com.kntrel.mc.underilla.core.api.State;
 import com.kntrel.mc.underilla.core.api.scope.BlockSnapshot;
-import java.util.Map;
 import java.util.Set;
 
 /** Read-only block candidate with global coordinates and supplied tag/state metadata. */
 public non-sealed interface Block extends ConfigEntity, Identifiable, Taggable {
-    static Block of(BlockSnapshot snapshot, Set<ID> tags, boolean waterlogged, Map<String, ?> state) {
-        return new Impl.BlockValue(snapshot, tags, waterlogged, state);
+    static Block of(BlockSnapshot snapshot, Set<ID> tags) {
+        return new Impl.BlockValue(snapshot, tags);
     }
 
     @Prop ID id();
@@ -25,7 +25,6 @@ public non-sealed interface Block extends ConfigEntity, Identifiable, Taggable {
     @Prop boolean air();
     @Prop boolean solid();
     @Prop boolean waterloggable();
-    @Prop boolean waterlogged();
-    /** Unmodifiable state values: Boolean, Integer, or String. */
-    @Prop Map<String, ?> state();
+    @Prop default boolean waterlogged() { return state().getBooleanOrElse("waterlogged", false); }
+    @Prop State state();
 }

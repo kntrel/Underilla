@@ -16,4 +16,9 @@ public interface Block extends Cloneable {
     void waterlog();
     ID id();
 
+    /** Returns the current immutable block state, or an empty state when unavailable. */
+    default State state() {
+        return State.empty();
+    }
+
 }

@@ -3,6 +3,7 @@ package com.kntrel.mc.underilla.core.patch;
 import com.kntrel.mc.underilla.core.api.Block;
 import com.kntrel.mc.underilla.core.api.ChunkData;
 import com.kntrel.mc.underilla.core.api.GenerationConstants;
+import com.kntrel.mc.underilla.core.api.State;
 import com.kntrel.mc.underilla.core.vector.IntVector;
 import com.kntrel.mc.underilla.core.vector.Vector;
 import java.util.Objects;
@@ -163,6 +164,11 @@ public class ChunkBlock {
         public com.kntrel.mc.underilla.core.api.ID id() {
             return block.id();
         }
+
+        @Override
+        public State state() {
+            return block.state();
+        }
     }
 
     private static final class AttemptChunkBlock extends ChunkBlock {
@@ -240,6 +246,9 @@ public class ChunkBlock {
 
             @Override
             public com.kntrel.mc.underilla.core.api.ID id() { return candidate.id(); }
+
+            @Override
+            public State state() { return candidate.state(); }
         }
     }
 }

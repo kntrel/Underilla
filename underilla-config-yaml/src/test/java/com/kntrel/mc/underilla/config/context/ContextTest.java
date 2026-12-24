@@ -10,6 +10,7 @@ import com.kntrel.mc.underilla.config.property.Properties;
 import com.kntrel.mc.underilla.config.property.Property;
 import com.kntrel.mc.underilla.config.property.PropertyRepository;
 import com.kntrel.mc.underilla.core.api.ID;
+import com.kntrel.mc.underilla.core.api.State;
 import com.kntrel.mc.underilla.core.api.scope.*;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
@@ -50,8 +51,8 @@ class ContextTest {
         Chunk sourceChunk = Chunk.of(ChunkSnapshot.of(-2, 3), sourceWorld);
         Chunk targetChunk = Chunk.of(ChunkSnapshot.of(-2, 3), targetWorld);
         Biome biome = Biome.of(new BiomeSnapshot(ID.of("plains"), -8, 10, 12), Set.of(ID.of("example:dry")));
-        Block block = Block.of(new BlockSnapshot(-31, 40, 50, ID.of("oak_slab"), false, true, false, true, true),
-                Set.of(ID.of("minecraft:slabs")), true, Map.of("waterlogged", true));
+        Block block = Block.of(new BlockSnapshot(-31, 40, 50, ID.of("oak_slab"), false, true, true, true, true,
+                new State(Map.of("waterlogged", "true"))), Set.of(ID.of("minecraft:slabs")));
         BlockContext source = BlockContext.of(sourceWorld, sourceChunk, biome, block);
         BlockContext target = BlockContext.of(targetWorld, targetChunk, null, null);
         DualBlockContext dual = DualBlockContext.of(source, target);
@@ -64,7 +65,7 @@ class ContextTest {
         assertSame(source, selected);
         assertSame(block, properties.get(BlockContext.class, "block", Block.class).orElseThrow().get(selected));
         assertTrue(block.tags().contains(ID.of("minecraft:slabs")));
-        assertEquals(true, block.state().get("waterlogged"));
+        assertTrue(block.state().getBooleanOrThrow("waterlogged"));
         assertEquals(10, dual.source().world().seed());
         assertEquals(20, dual.target().world().seed());
         assertSame(sourceWorld, source.chunk().world());

@@ -2,6 +2,9 @@ package com.kntrel.mc.underilla.paper.impl;
 
 import com.kntrel.mc.underilla.core.api.Block;
 import com.kntrel.mc.underilla.core.api.ID;
+import com.kntrel.mc.underilla.core.api.State;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.bukkit.Registry;
@@ -23,6 +26,7 @@ public class BukkitBlock implements Block {
             ID.of("tall_seagrass"), ID.of("kelp"), ID.of("kelp_plant"));
     // FIELDS
     private BlockData blockData_;
+    private volatile CachedState cachedState;
     private Optional<ID> spawnedType;
 
 
@@ -101,6 +105,38 @@ public class BukkitBlock implements Block {
     public ID id() {
         return BukkitIDs.from(blockData_.getMaterial().asBlockType().getKey());
     }
+
+    @Override
+    public State state() {
+        // Include default properties when Bukkit parsed the block from a partial state string.
+        String serialized = blockData_.getAsString(false);
+        // BlockData can also change through getBlockData(), so check the serialized value on each read.
+        CachedState cached = cachedState;
+        if (cached != null && cached.serialized().equals(serialized)) {
+            return cached.state();
+        }
+
+        State state = parseState(serialized);
+        cachedState = new CachedState(serialized, state);
+        return state;
+    }
+
+    private static State parseState(String serialized) {
+        int start = serialized.indexOf('[');
+        if (start == -1 || start == serialized.length() - 2) {
+            return State.empty();
+        }
+
+        Map<String, String> properties = new HashMap<>();
+        String propertyList = serialized.substring(start + 1, serialized.length() - 1);
+        for (String property : propertyList.split(",")) {
+            int separator = property.indexOf('=');
+            properties.put(property.substring(0, separator), property.substring(separator + 1));
+        }
+        return new State(properties);
+    }
+
+    private record CachedState(String serialized, State state) {}
 
     @Override
     public boolean isLegal() {

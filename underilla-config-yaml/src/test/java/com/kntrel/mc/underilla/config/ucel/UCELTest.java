@@ -13,7 +13,6 @@ import com.kntrel.mc.underilla.config.yaml.YamlConfigLoader;
 import com.kntrel.mc.underilla.core.api.ID;
 import com.kntrel.mc.underilla.core.api.scope.*;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -23,7 +22,7 @@ class UCELTest {
         return BlockContext.of(world, Chunk.of(ChunkSnapshot.of(0, 0), world),
                 Biome.of(new BiomeSnapshot(ID.of("plains"), 0, 0, 0), Set.of()),
                 Block.of(new BlockSnapshot(0, 20, 0, ID.of(id), false, true, false, false, true),
-                        tags, false, Map.of()));
+                        tags));
     }
 
     @Test

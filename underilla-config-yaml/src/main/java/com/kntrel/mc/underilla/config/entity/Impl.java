@@ -1,13 +1,13 @@
 package com.kntrel.mc.underilla.config.entity;
 
 import com.kntrel.mc.underilla.core.api.ID;
+import com.kntrel.mc.underilla.core.api.State;
 import com.kntrel.mc.underilla.core.api.scope.BiomeSnapshot;
 import com.kntrel.mc.underilla.core.api.scope.BlockSnapshot;
 import com.kntrel.mc.underilla.core.api.scope.ChunkSnapshot;
 import com.kntrel.mc.underilla.core.api.scope.EntitySnapshot;
 import com.kntrel.mc.underilla.core.api.scope.StructureSnapshot;
 import com.kntrel.mc.underilla.core.api.scope.WorldSnapshot;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -41,11 +41,10 @@ interface Impl {
         @Override public int cellZ() { return snapshot.cellZ(); }
     }
 
-    record BlockValue(BlockSnapshot snapshot, Set<ID> tags, boolean waterlogged, Map<String, ?> state) implements Block {
+    record BlockValue(BlockSnapshot snapshot, Set<ID> tags) implements Block {
         public BlockValue {
             Objects.requireNonNull(snapshot, "snapshot");
             tags = Set.copyOf(tags);
-            state = copyState(state);
         }
         @Override public ID id() { return snapshot.id(); }
         @Override public int x() { return snapshot.x(); }
@@ -54,6 +53,7 @@ interface Impl {
         @Override public boolean air() { return snapshot.isAir(); }
         @Override public boolean solid() { return snapshot.isSolid(); }
         @Override public boolean waterloggable() { return snapshot.isWaterloggable(); }
+        @Override public State state() { return snapshot.state(); }
     }
 
     record EntityValue(EntitySnapshot snapshot, Set<ID> tags) implements Entity {
@@ -84,15 +84,5 @@ interface Impl {
         @Override public double maxX() { return snapshot.maxX(); }
         @Override public double maxY() { return snapshot.maxY(); }
         @Override public double maxZ() { return snapshot.maxZ(); }
-    }
-
-    private static Map<String, ?> copyState(Map<String, ?> state) {
-        Map<String, ?> copy = Map.copyOf(state);
-        for (Object value : copy.values()) {
-            if (!(value instanceof Boolean || value instanceof Integer || value instanceof String)) {
-                throw new IllegalArgumentException("Block state values must be Boolean, Integer, or String");
-            }
-        }
-        return copy;
     }
 }
