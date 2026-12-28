@@ -25,30 +25,32 @@ class TaggedOperationTest {
 
     @Test
     void singleTagChecksMembership() throws Exception {
-        var operation = new TaggedOperation();
-        assertTrue(operation.apply(CANDIDATE, CAVES));
-        assertFalse(operation.apply(CANDIDATE, WARM));
-        assertFalse(operation.apply(() -> Set.of(), CAVES));
+        var operation = new TaggedOperation().bind("tagged", TypeToken.of(Taggable.class), TypeToken.of(ID.class));
+        assertTrue(operation.compute().apply(CANDIDATE, CAVES));
+        assertFalse(operation.compute().apply(CANDIDATE, WARM));
+        assertFalse(operation.compute().apply(() -> Set.of(), CAVES));
     }
 
     @Test
     void anyTagChecksOverlapAndAnEmptySelectionMatchesNothing() throws Exception {
-        var operation = new TaggedAnyOperation();
-        assertTrue(operation.apply(CANDIDATE, List.of(COLD, WARM)));
-        assertFalse(operation.apply(CANDIDATE, List.of(WARM)));
-        assertFalse(operation.apply(CANDIDATE, List.of()));
-        assertFalse(operation.apply(() -> Set.of(), List.of(COLD)));
+        var operation = new TaggedAnyOperation().bind(
+                "tagged any", TypeToken.of(Taggable.class), new TypeToken<List<ID>>() {});
+        assertTrue(operation.compute().apply(CANDIDATE, List.of(COLD, WARM)));
+        assertFalse(operation.compute().apply(CANDIDATE, List.of(WARM)));
+        assertFalse(operation.compute().apply(CANDIDATE, List.of()));
+        assertFalse(operation.compute().apply(() -> Set.of(), List.of(COLD)));
     }
 
     @Test
     void allTagsRequiresTheRhsToBeASubsetAndAnEmptySelectionMatches() throws Exception {
-        var operation = new TaggedAllOperation();
-        assertTrue(operation.apply(CANDIDATE, List.of(COLD)));
-        assertTrue(operation.apply(CANDIDATE, Set.of(COLD, CAVES)));
-        assertTrue(operation.apply(CANDIDATE, List.of(COLD, COLD)));
-        assertFalse(operation.apply(CANDIDATE, List.of(COLD, CAVES, WARM)));
-        assertTrue(operation.apply(CANDIDATE, List.of()));
-        assertTrue(operation.apply(() -> Set.of(), List.of()));
+        var operation = new TaggedAllOperation().bind(
+                "tagged all", TypeToken.of(Taggable.class), new TypeToken<List<ID>>() {});
+        assertTrue(operation.compute().apply(CANDIDATE, List.of(COLD)));
+        assertTrue(operation.compute().apply(CANDIDATE, Set.of(COLD, CAVES)));
+        assertTrue(operation.compute().apply(CANDIDATE, List.of(COLD, COLD)));
+        assertFalse(operation.compute().apply(CANDIDATE, List.of(COLD, CAVES, WARM)));
+        assertTrue(operation.compute().apply(CANDIDATE, List.of()));
+        assertTrue(operation.compute().apply(() -> Set.of(), List.of()));
     }
 
     @Test

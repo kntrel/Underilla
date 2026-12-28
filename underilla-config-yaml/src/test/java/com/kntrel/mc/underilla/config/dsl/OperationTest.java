@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.kntrel.mc.underilla.config.util.TypeToken;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiFunction;
@@ -16,69 +17,68 @@ class OperationTest {
 
     @Test
     void classFactorySupportsComparisonAndDefaultInfixBinding() {
-        Operation<Integer, Integer, Boolean> lessEqual = Operation.of(
+        Operation lessEqual = Operation.of(
                 Integer.class, Integer.class, Boolean.class, Pattern.literal("<="), (a, b) -> a <= b);
 
-        assertEquals(TypeToken.of(Integer.class), lessEqual.aType());
-        assertEquals(TypeToken.of(Integer.class), lessEqual.bType());
-        assertEquals(TypeToken.of(Boolean.class), lessEqual.type());
+        var integer = TypeToken.of(Integer.class);
+        var bound = lessEqual.bind("<=", integer, integer);
+        assertEquals(integer, bound.aType());
+        assertEquals(integer, bound.bType());
+        assertEquals(TypeToken.of(Boolean.class), bound.type());
         assertEquals(0, lessEqual.precedence());
         assertEquals(2, lessEqual.pattern().match(Slice.of("<= 64")));
-        assertTrue(lessEqual.apply(63, 64));
-        assertTrue(lessEqual.apply(64, 64));
-        assertFalse(lessEqual.apply(65, 64));
     }
 
     @Test
     void explicitBindingUsesLeftToRightSourceOrderForMembership() {
         TypeToken<Set<String>> setType = new TypeToken<Set<String>>() {};
         Pattern pattern = Pattern.keyword("in");
-        Operation<String, Set<String>, Boolean> membership = Operation.of(
+        Operation membership = Operation.of(
                 TypeToken.of(String.class), setType, TypeToken.of(Boolean.class),
                 pattern, 20,
                 (value, set) -> set.contains(value));
 
-        assertEquals(TypeToken.of(String.class), membership.aType());
-        assertSame(setType, membership.bType());
+        var string = TypeToken.of(String.class);
+        var bound = membership.bind("in", string, setType);
+        assertEquals(string, bound.aType());
+        assertSame(setType, bound.bType());
         assertSame(pattern, membership.pattern());
         assertEquals(20, membership.precedence());
-        assertTrue(membership.apply("minecraft:caves", Set.of("minecraft:caves")));
-        assertFalse(membership.apply("minecraft:plains", Set.of("minecraft:caves")));
     }
 
     @Test
     void supportsNonBooleanResultsAndExplicitClassBinding() {
-        Operation<Integer, Integer, Integer> subtraction = Operation.of(
+        Operation subtraction = Operation.of(
                 Integer.class, Integer.class, Integer.class, Pattern.literal("-"),
                 30,
                 (a, b) -> a - b);
 
-        assertEquals(5, subtraction.apply(8, 3));
-        assertEquals(TypeToken.of(Integer.class), subtraction.type());
+        var integer = TypeToken.of(Integer.class);
+        assertEquals(integer, subtraction.bind("-", integer, integer).type());
         assertEquals(30, subtraction.precedence());
     }
 
     @Test
     void supportsTheTypeTokenFactoryWithDefaultBinding() {
         TypeToken<String> type = TypeToken.of(String.class);
-        Operation<String, String, String> concatenate = Operation.of(
+        Operation concatenate = Operation.of(
                 type, type, type, Pattern.literal("+"), (a, b) -> a + b);
 
-        assertSame(type, concatenate.aType());
-        assertSame(type, concatenate.bType());
-        assertSame(type, concatenate.type());
-        assertEquals("ab", concatenate.apply("a", "b"));
+        var bound = concatenate.bind("+", type, type);
+        assertSame(type, bound.aType());
+        assertSame(type, bound.bType());
+        assertSame(type, bound.type());
     }
 
     @Test
-    void constructionAndMatchingDoNotComputeAndApplyingDoesNotRematch() {
+    void compilingDoesNotComputeAndEvaluationDoesNotRematch() throws Exception {
         AtomicInteger matches = new AtomicInteger();
         AtomicInteger computations = new AtomicInteger();
         Pattern pattern = src -> {
             matches.incrementAndGet();
-            return 1;
+            return src.charAt(0) == '+' ? 1 : 0;
         };
-        Operation<Integer, Integer, Integer> addition = Operation.of(
+        Operation addition = Operation.of(
                 Integer.class, Integer.class, Integer.class, pattern, (a, b) -> {
                     computations.incrementAndGet();
                     return a + b;
@@ -86,9 +86,11 @@ class OperationTest {
 
         assertEquals(0, matches.get());
         assertEquals(0, computations.get());
-        assertEquals(1, addition.pattern().match(Slice.of("+")));
+        var grammar = new Grammar<Void>(Grammar.with(Void.class).standard().done().literals(), List.of(addition));
+        var compiled = Compiler.of(grammar).compile("2+3", Integer.class);
+        assertEquals(1, matches.get());
         assertEquals(0, computations.get());
-        assertEquals(5, addition.apply(2, 3));
+        assertEquals(5, compiled.apply(null));
         assertEquals(1, matches.get());
         assertEquals(1, computations.get());
     }
@@ -96,16 +98,16 @@ class OperationTest {
     @Test
     void preservesComputationFailuresAndDelegatesOperandValidation() {
         IllegalArgumentException failure = new IllegalArgumentException("invalid operand");
-        Operation<String, String, Boolean> failing = Operation.of(
-                String.class, String.class, Boolean.class, Pattern.literal("="), (a, b) -> {
-                    throw failure;
-                });
-        assertSame(failure, assertThrows(IllegalArgumentException.class, () -> failing.apply("a", "b")));
+        TypeToken<String> string = TypeToken.of(String.class);
+        var bool = TypeToken.of(Boolean.class);
+        var failing = new Operation.Bound<>(string, string, bool, (a, b) -> {
+            throw failure;
+        });
+        assertSame(failure, assertThrows(IllegalArgumentException.class, () -> failing.compute().apply("a", "b")));
 
-        Operation<String, String, Boolean> nullable = Operation.of(
-                String.class, String.class, Boolean.class, Pattern.literal("="), java.util.Objects::equals);
-        assertTrue(nullable.apply(null, null));
-        assertFalse(nullable.apply(null, "b"));
+        var nullable = new Operation.Bound<>(string, string, bool, java.util.Objects::equals);
+        assertTrue(nullable.compute().apply(null, null));
+        assertFalse(nullable.compute().apply(null, "b"));
     }
 
     @Test

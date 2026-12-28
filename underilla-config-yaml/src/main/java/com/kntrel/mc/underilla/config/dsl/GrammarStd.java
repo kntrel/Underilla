@@ -34,15 +34,15 @@ final class GrammarStd {
             TypeLiteral.of(String.class, Pattern.delimited("\"", "\""), GrammarStd::string),
             TypeLiteral.of(String.class, Pattern.delimited("'", "'"), GrammarStd::string));
 
-    static final List<Operation<?, ?, ?>> OPERATIONS = operations();
+    static final List<Operation> OPERATIONS = operations();
     static final List<Transformation<?>> TRANSFORMATIONS = List.of(
             Transformation.prefix(Boolean.class, Boolean.class, Pattern.keyword("not"), value -> !value),
             Transformation.prefix(Boolean.class, Boolean.class, Pattern.literal("!"), value -> !value));
 
     private GrammarStd() {}
 
-    private static List<Operation<?, ?, ?>> operations() {
-        List<Operation<?, ?, ?>> result = new ArrayList<>();
+    private static List<Operation> operations() {
+        List<Operation> result = new ArrayList<>();
         for (String token : List.of("+", "-", "*", "/", "%")) {
             int precedence = token.equals("+") || token.equals("-") ? 50 : 60;
             Pattern pattern = Pattern.literal(token);

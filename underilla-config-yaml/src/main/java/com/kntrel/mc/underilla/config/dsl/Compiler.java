@@ -15,42 +15,27 @@ import com.kntrel.mc.underilla.config.util.TypeToken;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.function.BiFunction;
 import java.util.function.Function;
 
 /**
- * Compiles expressions to context-to-result functions. Parentheses provide grouping;
- * postfix transformations bind before prefixes, and both bind before binary operations.
- * Equal-length matches between postfix and binary syntax are ambiguous. Higher precedence binds more tightly
- * and equal precedence groups from the left. Patterns
- * match at the current cursor, with longest matches winning. Equal-length operand matches
- * are ambiguous; operator overloads are selected by their declared operand types and must
- * agree on precedence for the matched text. Overloads requiring fewer implicit conversions
- * take precedence, then the most specific compatible overload wins. Equally specific or
- * incomparable overloads are ambiguous.
+ * Compiles expressions defined by a {@link Grammar} into typed functions.
+ * A compiled function can be evaluated against a different context on each call.
  *
- * <p>Operands and results support declared-type assignability, including generic supertypes
- * and wildcard bounds. Primitive and boxed types are equivalent. No numeric promotion or
- * inference of unresolved type variables is performed. Registered implicit conversions can
- * adapt an operand or result when direct assignment fails. Literals
- * are parsed once during compilation; runtime values and operations run during evaluation.
- *
- * <p>Each compilation has independent parser state. Definition metadata is captured at
- * construction; supplied patterns, parsers, and computations retain their own thread-safety
- * semantics. Parentheses at token boundaries are reserved for grouping; square brackets
- * and commas delimit list expressions. Nonempty lists infer their element type from the
- * nearest common superclass of their declared element types, boxing primitives first.
- * Empty list element types are inferred from siblings or the selected consumer, defaulting
- * to Object when the consumer provides no element type. Generic assignability stays invariant.
+ * @param <C> the evaluation context type
  */
 public final class Compiler<C> {
 
     private final List<OperandDefinition<C>> operands;
-    private final List<OperatorDefinition<?, ?, ?>> operators;
+    private final List<OperatorDefinition> operators;
     private final List<TransformationDefinition<?>> prefixes;
     private final List<TransformationDefinition<?>> postfixes;
     private final ConversionResolver conversions = new ConversionResolver();
 
+    /**
+     * Creates a compiler for the given grammar.
+     *
+     * @param grammar the language definitions to use
+     */
     public Compiler(Grammar<C> grammar) {
         Objects.requireNonNull(grammar, "grammar");
         List<OperandDefinition<C>> operands = new ArrayList<>();
@@ -61,9 +46,10 @@ public final class Compiler<C> {
             operands.add(runtimeDefinition(runtimeValue));
         }
         this.operands = List.copyOf(operands);
-        List<OperatorDefinition<?, ?, ?>> operators = new ArrayList<>();
-        for (Operation<?, ?, ?> operation : grammar.operations()) {
-            operators.add(operatorDefinition(operation));
+        List<OperatorDefinition> operators = new ArrayList<>();
+        for (Operation operation : grammar.operations()) {
+            operators.add(new OperatorDefinition(
+                    Objects.requireNonNull(operation.pattern(), "operation.pattern"), operation.precedence(), operation));
         }
         this.operators = List.copyOf(operators);
         List<TransformationDefinition<?>> prefixes = new ArrayList<>();
@@ -80,12 +66,24 @@ public final class Compiler<C> {
         grammar.implicitConversions().forEach(conversions::register);
     }
 
+    /**
+     * Creates a compiler for the given grammar.
+     *
+     * @param <C> the evaluation context type
+     * @param grammar the language definitions to use
+     * @return a compiler for the grammar
+     */
     public static <C> Compiler<C> of(Grammar<C> grammar) {
         return new Compiler<>(grammar);
     }
 
     /**
-     * Compiles the entire source and verifies its declared result type before returning.
+     * Compiles an expression and checks that its result can be used as the requested type.
+     *
+     * @param <T> the result type
+     * @param source the complete expression
+     * @param expectedType the requested result type
+     * @return a function that evaluates the expression against a context
      * @throws DslCompilationException if parsing, binding, or type resolution fails
      * @throws InvalidGrammarException if a registered definition violates its contract
      */
@@ -107,6 +105,17 @@ public final class Compiler<C> {
         return node::evaluate;
     }
 
+    /**
+     * Compiles an expression whose requested result type can be represented by a class.
+     *
+     * @param <T> the result type
+     * @param source the complete expression
+     * @param expectedType the requested result class
+     * @return a function that evaluates the expression against a context
+     * @throws DslCompilationException if parsing, binding, or type resolution fails
+     * @throws InvalidGrammarException if a registered definition violates its contract
+     * @see #compile(String, TypeToken)
+     */
     public <T> Function<C, T> compile(String source, Class<T> expectedType) throws DslCompilationException {
         return compile(source, TypeToken.of(expectedType));
     }
@@ -131,16 +140,7 @@ public final class Compiler<C> {
         return new Node.Runtime<>(value.type(), start, end, value::compute);
     }
 
-    private static <A, B, R> OperatorDefinition<A, B, R> operatorDefinition(Operation<A, B, R> operation) {
-        return new OperatorDefinition<>(
-                Objects.requireNonNull(operation.pattern(), "operation.pattern"),
-                Objects.requireNonNull(operation.aType(), "operation.aType"),
-                Objects.requireNonNull(operation.bType(), "operation.bType"),
-                Objects.requireNonNull(operation.type(), "operation.type"),
-                operation.precedence(), operation);
-    }
-
-    private static boolean moreSpecific(OperatorDefinition<?, ?, ?> first, OperatorDefinition<?, ?, ?> second) {
+    private static boolean moreSpecific(Operation.Bound<?, ?, ?> first, Operation.Bound<?, ?, ?> second) {
         return second.aType().isAssignableFrom(first.aType()) && second.bType().isAssignableFrom(first.bType())
                 && !(first.aType().isAssignableFrom(second.aType()) && first.bType().isAssignableFrom(second.bType()));
     }
@@ -204,18 +204,25 @@ public final class Compiler<C> {
     private record OperandDefinition<C>(Pattern pattern, DefinitionSignature signature, OperandBinder<C> binder) {}
 
 
-    private record OperatorDefinition<A, B, R>(
-            Pattern pattern, TypeToken<A> aType, TypeToken<B> bType, TypeToken<R> type,
-            int precedence, BiFunction<A, B, R> compute) {}
+    private record OperatorDefinition(Pattern pattern, int precedence, Operation operation) {}
+
+    private record BoundOperator(Pattern pattern, Operation.Bound<?, ?, ?> bound) {}
+
+    private record OperatorCandidate<C>(BoundOperator operator, Node<C, ?> left, Node<C, ?> right) {}
 
     private record TransformationDefinition<A>(
             Pattern pattern, TypeToken<A> inputType, Function<String, Transformation.Bound<A, ?>> binder) {}
 
     private static DefinitionSignature signature(Object definition) {
         if (definition instanceof OperandDefinition<?> operand) return operand.signature();
-        if (definition instanceof OperatorDefinition<?, ?, ?> operator) {
+        if (definition instanceof OperatorDefinition operator) {
             return new DefinitionSignature(DefinitionSignature.Kind.OPERATOR, operator.pattern(),
-                    List.of(operator.aType(), operator.bType()), operator.type());
+                    List.of(), null);
+        }
+        if (definition instanceof BoundOperator operator) {
+            var bound = operator.bound();
+            return new DefinitionSignature(DefinitionSignature.Kind.OPERATOR, operator.pattern(),
+                    List.of(bound.aType(), bound.bType()), bound.type());
         }
         if (definition instanceof TransformationDefinition<?> transformation) {
             return new DefinitionSignature(DefinitionSignature.Kind.TRANSFORMATION, transformation.pattern(),
@@ -251,12 +258,12 @@ public final class Compiler<C> {
                 if (atTerminator()) {
                     return left;
                 }
-                Match<OperatorDefinition<?, ?, ?>> match = match(operators, OperatorDefinition::pattern);
+                Match<OperatorDefinition> match = match(operators, OperatorDefinition::pattern);
                 if (match == null) {
                     return left;
                 }
                 int precedence = match.definitions().getFirst().precedence();
-                for (OperatorDefinition<?, ?, ?> definition : match.definitions()) {
+                for (OperatorDefinition definition : match.definitions()) {
                     if (definition.precedence() != precedence) {
                         throw new InvalidGrammarException(source, cursor, cursor + match.length(), signatures(match.definitions()),
                                 match.definitions().stream().map(OperatorDefinition::precedence).toList());
@@ -388,17 +395,28 @@ public final class Compiler<C> {
         }
 
         private Node<C, ?> operation(
-                Match<OperatorDefinition<?, ?, ?>> match,
+                Match<OperatorDefinition> match,
                 int start,
                 Node<C, ?> left,
                 Node<C, ?> right
         ) throws DslCompilationException {
-            List<OperatorDefinition<?, ?, ?>> compatible = new ArrayList<>();
+            List<OperatorCandidate<C>> compatible = new ArrayList<>();
+            List<BoundOperator> boundOperators = new ArrayList<>();
             int end = start + match.length();
+            String matched = source.substring(start, end);
             int fewestConversions = Integer.MAX_VALUE;
-            for (OperatorDefinition<?, ?, ?> definition : match.definitions()) {
-                Specialization<C> lhs = specialize(left, definition.aType());
-                Specialization<C> rhs = specialize(right, definition.bType());
+            for (OperatorDefinition definition : match.definitions()) {
+                Operation.Bound<?, ?, ?> bound;
+                try {
+                    bound = definition.operation().bind(matched, left.type(), right.type());
+                } catch (RuntimeException exception) {
+                    throw new OperandBindingException(source, start, end, signature(definition), exception);
+                }
+                if (bound == null) continue;
+                var operator = new BoundOperator(definition.pattern(), bound);
+                boundOperators.add(operator);
+                Specialization<C> lhs = specialize(left, bound.aType());
+                Specialization<C> rhs = specialize(right, bound.bType());
                 if (lhs == null || rhs == null) continue;
                 int conversions = lhs.conversions() + rhs.conversions();
                 if (conversions < fewestConversions) {
@@ -406,28 +424,30 @@ public final class Compiler<C> {
                     fewestConversions = conversions;
                 }
                 if (conversions == fewestConversions) {
-                    compatible.add(definition);
+                    compatible.add(new OperatorCandidate<>(operator, lhs.node(), rhs.node()));
                 }
             }
             if (compatible.isEmpty()) {
-                List<DefinitionSignature> candidates = signatures(match.definitions());
+                List<DefinitionSignature> candidates = signatures(boundOperators);
+                List<DefinitionSignature> definitions = candidates.isEmpty() ? signatures(match.definitions()) : candidates;
                 throw new IncompatibleTypesException(source, start, end, List.of(left.type(), right.type()),
-                        candidates.stream().map(DefinitionSignature::operandTypes).toList(), candidates);
+                        candidates.stream().map(DefinitionSignature::operandTypes).toList(), definitions);
             }
-            List<OperatorDefinition<?, ?, ?>> best = compatible.stream()
-                    .filter(candidate -> compatible.stream().noneMatch(other -> moreSpecific(other, candidate)))
+            List<OperatorCandidate<C>> best = compatible.stream()
+                    .filter(candidate -> compatible.stream().noneMatch(other ->
+                            moreSpecific(other.operator().bound(), candidate.operator().bound())))
                     .toList();
             if (best.size() != 1) {
-                throw new AmbiguousOperatorException(source, start, end, List.of(left.type(), right.type()), signatures(best));
+                throw new AmbiguousOperatorException(source, start, end, List.of(left.type(), right.type()),
+                        best.stream().map(candidate -> signature(candidate.operator())).toList());
             }
-            return bindOperation(best.getFirst(), left, right);
+            var selected = best.getFirst();
+            return boundOperation(selected.operator().bound(), selected.left(), selected.right());
         }
 
-        private <A, B, R> Node<C, R> bindOperation(OperatorDefinition<A, B, R> definition,
+        private <A, B, R> Node<C, R> boundOperation(Operation.Bound<A, B, R> bound,
                 Node<C, ?> left, Node<C, ?> right) {
-            Node<C, A> lhs = castNode(specialize(left, definition.aType()).node());
-            Node<C, B> rhs = castNode(specialize(right, definition.bType()).node());
-            return new Node.Operation<>(definition.type(), left.start(), right.end(), lhs, rhs, definition.compute());
+            return new Node.Operation<>(bound.type(), left.start(), right.end(), castNode(left), castNode(right), bound.compute());
         }
 
         private Node<C, ?> transformation(Match<TransformationDefinition<?>> match, int start,

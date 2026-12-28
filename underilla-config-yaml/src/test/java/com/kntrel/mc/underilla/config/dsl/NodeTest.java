@@ -75,10 +75,8 @@ class NodeTest {
 
     @Test
     void comparisonTreeCanBeExposedAsAReusableFunction() {
-        Operation<Integer, Integer, Boolean> lessEqual = Operation.of(
-                Integer.class, Integer.class, Boolean.class, Pattern.literal("<="), (a, b) -> a <= b);
         Node<Context, Boolean> root = new Node.Operation<>(BOOLEAN, 0, 0,
-                new Node.Runtime<>(INTEGER, 0, 0, Context::x), new Node.Literal<>(INTEGER, 0, 0, 64), lessEqual);
+                new Node.Runtime<>(INTEGER, 0, 0, Context::x), new Node.Literal<>(INTEGER, 0, 0, 64), (a, b) -> a <= b);
         Function<Context, Boolean> expression = root::evaluate;
 
         assertTrue(expression.apply(new Context(63, Set.of())));

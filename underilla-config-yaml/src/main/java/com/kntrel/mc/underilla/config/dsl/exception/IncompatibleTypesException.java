@@ -27,7 +27,8 @@ public final class IncompatibleTypesException extends DslCompilationException {
         String expected = expectedTypes.stream().map(Diagnostics::types).collect(java.util.stream.Collectors.joining(" or "));
         String subject = candidates.isEmpty() ? "result" : candidates.getFirst().kind().name().toLowerCase(java.util.Locale.ROOT)
                 + " '" + offendingText() + "'";
+        String requirement = expectedTypes.isEmpty() ? "no applicable signature" : "expected " + expected;
         return diagnostic("Incompatible types for " + subject + " at " + cursor() + ": found "
-                + Diagnostics.types(actualTypes) + "; expected " + expected);
+                + Diagnostics.types(actualTypes) + "; " + requirement);
     }
 }

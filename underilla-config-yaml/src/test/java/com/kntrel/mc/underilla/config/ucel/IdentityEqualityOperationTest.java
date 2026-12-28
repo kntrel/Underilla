@@ -9,6 +9,7 @@ import com.kntrel.mc.underilla.config.dsl.Compiler;
 import com.kntrel.mc.underilla.config.dsl.Grammar;
 import com.kntrel.mc.underilla.config.dsl.Pattern;
 import com.kntrel.mc.underilla.config.entity.Identifiable;
+import com.kntrel.mc.underilla.config.util.TypeToken;
 import com.kntrel.mc.underilla.core.api.ID;
 import org.junit.jupiter.api.Test;
 
@@ -19,12 +20,14 @@ class IdentityEqualityOperationTest {
     @Test
     void comparesIdsAndNegatesInequality() throws Exception {
         Identifiable candidate = () -> STONE;
-        var equality = new IdentityEqualityOperation();
-        var inequality = new IdentityEqualityOperation(true);
-        assertTrue(equality.apply(candidate, ID.of("minecraft:stone")));
-        assertFalse(equality.apply(candidate, DIRT));
-        assertFalse(inequality.apply(candidate, ID.of("minecraft:stone")));
-        assertTrue(inequality.apply(candidate, DIRT));
+        var identifiable = TypeToken.of(Identifiable.class);
+        var id = TypeToken.of(ID.class);
+        var equality = new IdentityEqualityOperation().bind("=", identifiable, id);
+        var inequality = new IdentityEqualityOperation(true).bind("!=", identifiable, id);
+        assertTrue(equality.compute().apply(candidate, ID.of("minecraft:stone")));
+        assertFalse(equality.compute().apply(candidate, DIRT));
+        assertFalse(inequality.compute().apply(candidate, ID.of("minecraft:stone")));
+        assertTrue(inequality.compute().apply(candidate, DIRT));
     }
 
     @Test

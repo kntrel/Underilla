@@ -8,7 +8,7 @@ import com.kntrel.mc.underilla.core.api.ID;
 import java.util.Collection;
 
 /** Tests whether every requested tag belongs to the taggable value. */
-final class TaggedAllOperation implements Operation<Taggable, Collection<ID>, Boolean> {
+final class TaggedAllOperation implements Operation {
     private static final TypeToken<Collection<ID>> TAGS = new TypeToken<>() {};
     private static final Pattern ALL = TaggedOperation.qualifiedPattern("all");
     private static final Pattern TAGGED = Pattern.keyword("tagged");
@@ -17,10 +17,15 @@ final class TaggedAllOperation implements Operation<Taggable, Collection<ID>, Bo
         return qualified > 0 ? qualified : TAGGED.match(source);
     };
 
-    @Override public TypeToken<Taggable> aType() { return TypeToken.of(Taggable.class); }
-    @Override public TypeToken<Collection<ID>> bType() { return TAGS; }
-    @Override public TypeToken<Boolean> type() { return TypeToken.of(Boolean.class); }
+    private static final Bound<Taggable, Collection<ID>, Boolean> BOUND = new Bound<>(
+            TypeToken.of(Taggable.class), TAGS, TypeToken.of(Boolean.class),
+            (lhs, rhs) -> lhs.tags().containsAll(rhs));
+
     @Override public Pattern pattern() { return PATTERN; }
     @Override public int precedence() { return 40; }
-    @Override public Boolean apply(Taggable lhs, Collection<ID> rhs) { return lhs.tags().containsAll(rhs); }
+
+    @Override
+    public Bound<Taggable, Collection<ID>, Boolean> bind(String matched, TypeToken<?> leftType, TypeToken<?> rightType) {
+        return BOUND;
+    }
 }

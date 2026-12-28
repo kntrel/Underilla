@@ -3,6 +3,7 @@ package com.kntrel.mc.underilla.config.dsl;
 import com.kntrel.mc.underilla.config.dsl.exception.DslCompilationException;
 import com.kntrel.mc.underilla.config.dsl.exception.IncompatibleTypesException;
 import com.kntrel.mc.underilla.config.dsl.exception.InvalidGrammarException;
+import com.kntrel.mc.underilla.config.dsl.exception.OperandBindingException;
 import com.kntrel.mc.underilla.config.dsl.exception.UnexpectedTokenException;
 import com.kntrel.mc.underilla.config.dsl.exception.UnresolvedOperandException;
 
@@ -28,6 +29,67 @@ class CompilerTest {
     private static final TypeToken<Set<String>> TAGS = new TypeToken<>() {
     };
     private static final Grammar<Void> ARITHMETIC = Grammar.with(Void.class).standard().done();
+
+    @Test
+    void bindsOperationTextAndTypesBeforeInsertingConversions() throws Exception {
+        var integer = TypeToken.of(Integer.class);
+        var string = TypeToken.of(String.class);
+        var matches = new ArrayList<String>();
+        var reads = new AtomicInteger();
+        var failure = new IllegalArgumentException("invalid operator modifier");
+        var operation = new Operation() {
+            @Override public Pattern pattern() { return Pattern.regex("combine (sum|text|bad)"); }
+            @Override public int precedence() { return 50; }
+
+            @Override
+            public Bound<?, ?, ?> bind(String matched, TypeToken<?> leftType, TypeToken<?> rightType) {
+                matches.add(matched);
+                if (!string.equals(leftType) || !integer.equals(rightType)) return null;
+                return switch (matched) {
+                    case "combine sum" -> new Bound<>(integer, integer, integer, Integer::sum);
+                    case "combine text" -> new Bound<>(string, integer, string, (a, b) -> a + b);
+                    default -> throw failure;
+                };
+            }
+        };
+        var compiler = Compiler.of(Grammar.with(String.class).standard()
+                .runtime(String.class, Pattern.keyword("value"), value -> {
+                    reads.incrementAndGet();
+                    return value;
+                })
+                .implicitConversion(String.class, Integer.class, Integer::valueOf)
+                .operation(operation).done());
+
+        var sum = compiler.compile("value combine sum 2", Integer.class);
+        var text = compiler.compile("value combine text 2", String.class);
+        assertEquals(List.of("combine sum", "combine text"), matches);
+        assertEquals(0, reads.get());
+        assertEquals(7, sum.apply("5"));
+        assertEquals(12, sum.apply("10"));
+        assertEquals("x2", text.apply("x"));
+        assertEquals(3, reads.get());
+        assertEquals(2, matches.size());
+        assertThrows(IncompatibleTypesException.class, () -> compiler.compile("1 combine sum 2", Integer.class));
+
+        var error = assertThrows(OperandBindingException.class,
+                () -> compiler.compile("value combine bad 2", Object.class));
+        assertSame(failure, error.getCause());
+        assertEquals("combine bad", error.source().substring(error.start(), error.end()));
+        assertEquals(DefinitionSignature.Kind.OPERATOR, error.definition().kind());
+    }
+
+    @Test
+    void standardMembershipStillUsesAnUnrestrictedIterableAndObjectEquality() throws Exception {
+        var membership = ARITHMETIC.operations().stream()
+                .filter(operation -> operation.pattern().match(Slice.of("in")) == 2)
+                .findFirst().orElseThrow();
+        var bound = membership.bind("in", TypeToken.of(Integer.class), new TypeToken<List<Integer>>() {});
+        assertEquals(TypeToken.of(Object.class), bound.aType());
+        assertEquals(new TypeToken<Iterable<?>>() {}, bound.bType());
+        var compiler = Compiler.of(ARITHMETIC);
+        assertTrue(compiler.compile("1 in ['1', 1, true]", Boolean.class).apply(null));
+        assertFalse(compiler.compile("1 in ['1', 1L]", Boolean.class).apply(null));
+    }
 
     @Test
     void implicitConversionsAdaptOperandsAndResultsAtEvaluationTime() throws Exception {
@@ -121,9 +183,9 @@ class CompilerTest {
     void emptyListsRespectOperatorAndTransformationOverloadAmbiguity() throws Exception {
         TypeToken<List<String>> strings = new TypeToken<>() {};
         TypeToken<List<Integer>> integers = new TypeToken<>() {};
-        Operation<Boolean, List<String>, Integer> stringCount = Operation.of(TypeToken.of(Boolean.class), strings,
+        Operation stringCount = Operation.of(TypeToken.of(Boolean.class), strings,
                 TypeToken.of(Integer.class), Pattern.keyword("count"), (flag, values) -> values.size());
-        Operation<Boolean, List<Integer>, Integer> integerCount = Operation.of(TypeToken.of(Boolean.class), integers,
+        Operation integerCount = Operation.of(TypeToken.of(Boolean.class), integers,
                 TypeToken.of(Integer.class), Pattern.keyword("count"), (flag, values) -> values.size());
         Compiler<Void> single = Compiler.of(Grammar.with(Void.class).standard().operation(stringCount)
                 .transformation(Transformation.prefix(strings, TypeToken.of(Integer.class), Pattern.keyword("size"), List::size)).done());
@@ -225,11 +287,11 @@ class CompilerTest {
 
     @Test
     void compilesTheMembershipAndComparisonExampleAgainstChangingContexts() throws Exception {
-        Operation<String, Set<String>, Boolean> in = Operation.of(TypeToken.of(String.class), TAGS,
+        Operation in = Operation.of(TypeToken.of(String.class), TAGS,
                 TypeToken.of(Boolean.class), Pattern.keyword("in"), 5, (value, set) -> set.contains(value));
-        Operation<Integer, Integer, Boolean> lessEqual = Operation.of(Integer.class, Integer.class,
+        Operation lessEqual = Operation.of(Integer.class, Integer.class,
                 Boolean.class, Pattern.literal("<="), 5, (a, b) -> a <= b);
-        Operation<Boolean, Boolean, Boolean> and = Operation.of(Boolean.class, Boolean.class,
+        Operation and = Operation.of(Boolean.class, Boolean.class,
                 Boolean.class, Pattern.keyword("and"), 0, (a, b) -> a && b);
         Grammar<Void> grammar = new Grammar<>(ARITHMETIC.literals(), List.of(in, lessEqual, and));
         Compiler<Context> compiler = new Compiler<>(grammar.withRuntimeValues(List.of(
@@ -245,9 +307,9 @@ class CompilerTest {
 
     @Test
     void selectsLongestMatchesAndLeavesQuotedContentToItsPattern() throws Exception {
-        Operation<Integer, Integer, Boolean> less = Operation.of(Integer.class, Integer.class,
+        Operation less = Operation.of(Integer.class, Integer.class,
                 Boolean.class, Pattern.literal("<"), (a, b) -> a < b);
-        Operation<Integer, Integer, Boolean> lessEqual = Operation.of(Integer.class, Integer.class,
+        Operation lessEqual = Operation.of(Integer.class, Integer.class,
                 Boolean.class, Pattern.literal("<="), (a, b) -> a <= b);
         Grammar<Void> grammar = new Grammar<>(ARITHMETIC.literals(), List.of(less, lessEqual));
         Compiler<Context> compiler = new Compiler<>(grammar.withRuntimeValues(List.of(
@@ -270,7 +332,7 @@ class CompilerTest {
             matched.incrementAndGet();
             return digits.match(src);
         }, text -> { parsed.incrementAndGet(); return Integer.valueOf(text); });
-        Operation<Integer, Integer, Integer> add = Operation.of(Integer.class, Integer.class,
+        Operation add = Operation.of(Integer.class, Integer.class,
                 Integer.class, Pattern.literal("+"), (a, b) -> { operated.incrementAndGet(); return a + b; });
         RuntimeValue<Context> runtime = RuntimeValue.of(Integer.class, Pattern.literal("x"), ctx -> {
             evaluated.incrementAndGet(); return ctx.x();
@@ -292,7 +354,7 @@ class CompilerTest {
 
     @Test
     void acceptsNumberSubtypesButKeepsTheDeclaredResultType() throws Exception {
-        Operation<Number, Number, Number> sum = Operation.of(Number.class, Number.class, Number.class,
+        Operation sum = Operation.of(Number.class, Number.class, Number.class,
                 Pattern.literal("+"), (a, b) -> a.doubleValue() + b.doubleValue());
         Compiler<Void> compiler = Compiler.of(new Grammar<>(ARITHMETIC.literals(), List.of(sum)));
 
@@ -304,11 +366,11 @@ class CompilerTest {
 
     @Test
     void choosesTheMostSpecificOverloadRegardlessOfRegistrationOrder() throws Exception {
-        Operation<?, ?, ?> addition = standardIntegerAddition();
-        Operation<Number, Number, Number> general = Operation.of(Number.class, Number.class, Number.class,
+        Operation addition = standardIntegerAddition();
+        Operation general = Operation.of(Number.class, Number.class, Number.class,
                 Pattern.literal("+"), addition.precedence(), (a, b) -> -1);
-        for (List<Operation<?, ?, ?>> operations : List.of(
-                List.<Operation<?, ?, ?>>of(general, addition), List.<Operation<?, ?, ?>>of(addition, general))) {
+        for (List<Operation> operations : List.of(
+                List.<Operation>of(general, addition), List.<Operation>of(addition, general))) {
             Compiler<Void> compiler = new Compiler<>(new Grammar<>(ARITHMETIC.literals(), operations));
             assertEquals(3, compiler.compile("1+2", Integer.class).apply(null));
         }
@@ -329,14 +391,14 @@ class CompilerTest {
 
     @Test
     void rejectsEquallySpecificAndIncomparableOperatorOverloads() throws Exception {
-        Operation<?, ?, ?> addition = standardIntegerAddition();
+        Operation addition = standardIntegerAddition();
         Compiler<Void> duplicated = new Compiler<>(new Grammar<>(ARITHMETIC.literals(), List.of(addition, addition)));
         assertTrue(assertThrows(DslCompilationException.class, () -> duplicated.compile("1+2", Integer.class))
                 .getMessage().contains("Ambiguous operator"));
 
-        Operation<Integer, Number, Integer> left = Operation.of(Integer.class, Number.class, Integer.class,
+        Operation left = Operation.of(Integer.class, Number.class, Integer.class,
                 Pattern.literal("+"), (a, b) -> 1);
-        Operation<Number, Integer, Integer> right = Operation.of(Number.class, Integer.class, Integer.class,
+        Operation right = Operation.of(Number.class, Integer.class, Integer.class,
                 Pattern.literal("+"), (a, b) -> 2);
         Compiler<Void> crossed = new Compiler<>(new Grammar<>(ARITHMETIC.literals(), List.of(left, right)));
         assertTrue(assertThrows(DslCompilationException.class, () -> crossed.compile("1+2", Integer.class))
@@ -345,8 +407,8 @@ class CompilerTest {
 
     @Test
     void rejectsConflictingPrecedenceBeforeResolvingOverloads() throws Exception {
-        Operation<?, ?, ?> addition = standardIntegerAddition();
-        Operation<String, String, String> other = Operation.of(String.class, String.class, String.class,
+        Operation addition = standardIntegerAddition();
+        Operation other = Operation.of(String.class, String.class, String.class,
                 Pattern.literal("+"), addition.precedence() + 1, (a, b) -> a + b);
         Compiler<Void> compiler = new Compiler<>(new Grammar<>(ARITHMETIC.literals(), List.of(addition, other)));
         assertTrue(assertThrows(InvalidGrammarException.class, () -> compiler.compile("1+2", Integer.class))
@@ -355,7 +417,7 @@ class CompilerTest {
 
     @Test
     void checksGenericOperandAndResultTypesWithoutErasingArguments() throws Exception {
-        Operation<String, Set<String>, Boolean> in = Operation.of(TypeToken.of(String.class), TAGS,
+        Operation in = Operation.of(TypeToken.of(String.class), TAGS,
                 TypeToken.of(Boolean.class), Pattern.keyword("in"), (value, set) -> set.contains(value));
         Compiler<Void> compiler = new Compiler<>(new Grammar<>(ARITHMETIC.literals(), List.of(in), List.of(
                 RuntimeValue.of(TAGS, Pattern.literal("tags"), ignored -> Set.of("caves")),
@@ -370,7 +432,7 @@ class CompilerTest {
     @Test
     void supportsGenericSupertypesAndPrimitiveBoxing() throws Exception {
         TypeToken<Iterable<? extends Number>> iterable = new TypeToken<Iterable<? extends Number>>() {};
-        Operation<Iterable<? extends Number>, Integer, Boolean> contains = Operation.of(iterable,
+        Operation contains = Operation.of(iterable,
                 TypeToken.of(Integer.class), TypeToken.of(Boolean.class), Pattern.keyword("contains"),
                 (values, sought) -> {
                     for (Number value : values) { if (value.intValue() == sought) { return true; } }
@@ -470,9 +532,9 @@ class CompilerTest {
 
     @Test
     void handlesTheFullIntegerPrecedenceRangeWithoutOverflow() throws Exception {
-        Operation<Integer, Integer, Integer> subtract = Operation.of(Integer.class, Integer.class, Integer.class,
+        Operation subtract = Operation.of(Integer.class, Integer.class, Integer.class,
                 Pattern.literal("-"), Integer.MAX_VALUE, (a, b) -> a - b);
-        Operation<Integer, Integer, Integer> add = Operation.of(Integer.class, Integer.class, Integer.class,
+        Operation add = Operation.of(Integer.class, Integer.class, Integer.class,
                 Pattern.literal("+"), Integer.MIN_VALUE, Integer::sum);
         Compiler<Void> compiler = new Compiler<>(new Grammar<>(ARITHMETIC.literals(), List.of(subtract, add)));
 
@@ -520,11 +582,15 @@ class CompilerTest {
         assertThrows(NullPointerException.class, () -> compiler.compile("1", (TypeToken<Integer>) null));
     }
 
-    private static Operation<?, ?, ?> standardIntegerAddition() {
+    private static Operation standardIntegerAddition() {
         TypeToken<Integer> integer = TypeToken.of(Integer.class);
         return ARITHMETIC.operations().stream()
-                .filter(operation -> operation.aType().equals(integer) && operation.bType().equals(integer))
-                .filter(operation -> operation.type().equals(integer) && operation.pattern().match(Slice.of("+")) == 1)
+                .filter(operation -> operation.pattern().match(Slice.of("+")) == 1)
+                .filter(operation -> {
+                    var bound = operation.bind("+", integer, integer);
+                    return bound != null && bound.aType().equals(integer) && bound.bType().equals(integer)
+                            && bound.type().equals(integer);
+                })
                 .findFirst().orElseThrow();
     }
 

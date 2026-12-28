@@ -9,6 +9,7 @@ import com.kntrel.mc.underilla.config.dsl.Grammar;
 import com.kntrel.mc.underilla.config.dsl.Pattern;
 import com.kntrel.mc.underilla.config.dsl.exception.DslCompilationException;
 import com.kntrel.mc.underilla.config.entity.Identifiable;
+import com.kntrel.mc.underilla.config.util.TypeToken;
 import com.kntrel.mc.underilla.core.api.ID;
 import java.util.regex.PatternSyntaxException;
 import org.junit.jupiter.api.Test;
@@ -18,35 +19,40 @@ class MatchOperationTest {
 
     @Test
     void matchesEntireStringsWithTheRegexOnTheRight() {
-        var operation = new MatchOperation();
-        assertTrue(operation.apply("minecraft:stone", "minecraft:.*"));
-        assertFalse(operation.apply("minecraft:stone", "stone"));
-        assertFalse(operation.apply("minecraft:stone", "minecraft:dirt"));
-        assertTrue(operation.apply("", ".*"));
+        var operation = new MatchOperation().bind("match", TypeToken.of(String.class), TypeToken.of(String.class));
+        assertTrue(operation.compute().apply("minecraft:stone", "minecraft:.*"));
+        assertFalse(operation.compute().apply("minecraft:stone", "stone"));
+        assertFalse(operation.compute().apply("minecraft:stone", "minecraft:dirt"));
+        assertTrue(operation.compute().apply("", ".*"));
     }
 
     @Test
     void matchesIdsIncludingTheirNamespace() {
-        var operation = new IdentityMatchOperation();
-        assertTrue(operation.apply(STONE, "minecraft:st.*"));
-        assertFalse(operation.apply(STONE, "stone"));
-        assertFalse(operation.apply(STONE, "other:.*"));
+        var operation = new IdentityMatchOperation().bind("match", TypeToken.of(ID.class), TypeToken.of(String.class));
+        assertTrue(operation.compute().apply(STONE, "minecraft:st.*"));
+        assertFalse(operation.compute().apply(STONE, "stone"));
+        assertFalse(operation.compute().apply(STONE, "other:.*"));
     }
 
     @Test
     void matchesIdentifiableIds() {
-        var operation = new IdentifiableMatchOperation();
+        var operation = new IdentifiableMatchOperation().bind(
+                "match", TypeToken.of(Identifiable.class), TypeToken.of(String.class));
         Identifiable candidate = () -> STONE;
-        assertTrue(operation.apply(candidate, "minecraft:st.*"));
-        assertFalse(operation.apply(candidate, "stone"));
-        assertFalse(operation.apply(candidate, "minecraft:dirt"));
+        assertTrue(operation.compute().apply(candidate, "minecraft:st.*"));
+        assertFalse(operation.compute().apply(candidate, "stone"));
+        assertFalse(operation.compute().apply(candidate, "minecraft:dirt"));
     }
 
     @Test
     void rejectsInvalidRegexes() {
-        assertThrows(PatternSyntaxException.class, () -> new MatchOperation().apply("stone", "["));
-        assertThrows(PatternSyntaxException.class, () -> new IdentityMatchOperation().apply(STONE, "["));
-        assertThrows(PatternSyntaxException.class, () -> new IdentifiableMatchOperation().apply(() -> STONE, "["));
+        var string = TypeToken.of(String.class);
+        var match = new MatchOperation().bind("match", string, string);
+        var matchId = new IdentityMatchOperation().bind("match", TypeToken.of(ID.class), string);
+        var matchIdentifiable = new IdentifiableMatchOperation().bind("match", TypeToken.of(Identifiable.class), string);
+        assertThrows(PatternSyntaxException.class, () -> match.compute().apply("stone", "["));
+        assertThrows(PatternSyntaxException.class, () -> matchId.compute().apply(STONE, "["));
+        assertThrows(PatternSyntaxException.class, () -> matchIdentifiable.compute().apply(() -> STONE, "["));
     }
 
     @Test

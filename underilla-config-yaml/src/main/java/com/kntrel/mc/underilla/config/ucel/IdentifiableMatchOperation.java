@@ -6,13 +6,18 @@ import com.kntrel.mc.underilla.config.entity.Identifiable;
 import com.kntrel.mc.underilla.config.util.TypeToken;
 
 /** Matches an identifiable value's entire ID string against the regular expression on the right. */
-final class IdentifiableMatchOperation implements Operation<Identifiable, String, Boolean> {
+final class IdentifiableMatchOperation implements Operation {
     private static final Pattern PATTERN = Pattern.keyword("match");
 
-    @Override public TypeToken<Identifiable> aType() { return TypeToken.of(Identifiable.class); }
-    @Override public TypeToken<String> bType() { return TypeToken.of(String.class); }
-    @Override public TypeToken<Boolean> type() { return TypeToken.of(Boolean.class); }
+    private static final Bound<Identifiable, String, Boolean> BOUND = new Bound<>(
+            TypeToken.of(Identifiable.class), TypeToken.of(String.class), TypeToken.of(Boolean.class),
+            (lhs, rhs) -> lhs.id().toString().matches(rhs));
+
     @Override public Pattern pattern() { return PATTERN; }
     @Override public int precedence() { return 30; }
-    @Override public Boolean apply(Identifiable lhs, String rhs) { return lhs.id().toString().matches(rhs); }
+
+    @Override
+    public Bound<Identifiable, String, Boolean> bind(String matched, TypeToken<?> leftType, TypeToken<?> rightType) {
+        return BOUND;
+    }
 }

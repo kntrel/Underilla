@@ -15,7 +15,7 @@ import java.util.function.Function;
 public final class Grammar<C> {
 
     private final List<TypeLiteral<?>> literals;
-    private final List<Operation<?, ?, ?>> operations;
+    private final List<Operation> operations;
     private final List<Transformation<?>> transformations;
     private final List<RuntimeValue<C>> runtimeValues;
     private final List<ImplicitConversion<?, ?>> implicitConversions;
@@ -23,7 +23,7 @@ public final class Grammar<C> {
     /** Copies the collections in iteration order and rejects null collections or definitions. */
     public Grammar(
             Collection<? extends TypeLiteral<?>> literals,
-            Collection<? extends Operation<?, ?, ?>> operations,
+            Collection<? extends Operation> operations,
             Collection<? extends RuntimeValue<C>> runtimeValues
     ) {
         this(literals, operations, List.of(), runtimeValues);
@@ -32,7 +32,7 @@ public final class Grammar<C> {
     /** Copies all definitions in iteration order and rejects null collections or definitions. */
     public Grammar(
             Collection<? extends TypeLiteral<?>> literals,
-            Collection<? extends Operation<?, ?, ?>> operations,
+            Collection<? extends Operation> operations,
             Collection<? extends Transformation<?>> transformations,
             Collection<? extends RuntimeValue<C>> runtimeValues
     ) {
@@ -42,7 +42,7 @@ public final class Grammar<C> {
     /** Copies all definitions, including implicit conversions, in iteration order. */
     public Grammar(
             Collection<? extends TypeLiteral<?>> literals,
-            Collection<? extends Operation<?, ?, ?>> operations,
+            Collection<? extends Operation> operations,
             Collection<? extends Transformation<?>> transformations,
             Collection<? extends RuntimeValue<C>> runtimeValues,
             Collection<? extends ImplicitConversion<?, ?>> implicitConversions
@@ -57,7 +57,7 @@ public final class Grammar<C> {
     /** Creates a grammar without runtime values. */
     public Grammar(
             Collection<? extends TypeLiteral<?>> literals,
-            Collection<? extends Operation<?, ?, ?>> operations
+            Collection<? extends Operation> operations
     ) {
         this(literals, operations, List.of());
     }
@@ -66,7 +66,7 @@ public final class Grammar<C> {
         return literals;
     }
 
-    public List<Operation<?, ?, ?>> operations() {
+    public List<Operation> operations() {
         return operations;
     }
 
@@ -110,7 +110,7 @@ public final class Grammar<C> {
     public static final class Builder<C> {
 
         private final List<TypeLiteral<?>> literals = new ArrayList<>();
-        private final List<Operation<?, ?, ?>> operations = new ArrayList<>();
+        private final List<Operation> operations = new ArrayList<>();
         private final List<Transformation<?>> transformations = new ArrayList<>();
         private final List<RuntimeValue<C>> runtimeValues = new ArrayList<>();
         private final List<ImplicitConversion<?, ?>> implicitConversions = new ArrayList<>();
@@ -131,7 +131,7 @@ public final class Grammar<C> {
             return literal(TypeLiteral.of(type, pattern, parse));
         }
 
-        public Builder<C> operation(Operation<?, ?, ?> operation) {
+        public Builder<C> operation(Operation operation) {
             operations.add(Objects.requireNonNull(operation, "operation"));
             return this;
         }

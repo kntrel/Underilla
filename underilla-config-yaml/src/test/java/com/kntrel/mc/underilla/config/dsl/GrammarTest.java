@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test;
 class GrammarTest {
 
     private static final TypeLiteral<Integer> ONE = TypeLiteral.of(Integer.class, Pattern.literal("1"), Integer::valueOf);
-    private static final Operation<Integer, Integer, Integer> ADD = Operation.of(
+    private static final Operation ADD = Operation.of(
             Integer.class, Integer.class, Integer.class, Pattern.literal("+"), Integer::sum);
 
     @Test
@@ -59,7 +59,7 @@ class GrammarTest {
     void snapshotsCollectionsInIterationOrderAndExposesImmutableLists() throws Exception {
         TypeLiteral<Integer> two = TypeLiteral.of(Integer.class, Pattern.literal("2"), Integer::valueOf);
         Set<TypeLiteral<Integer>> literals = new LinkedHashSet<>(List.of(ONE, two));
-        Set<Operation<Integer, Integer, Integer>> operations = new LinkedHashSet<>(List.of(ADD));
+        Set<Operation> operations = new LinkedHashSet<>(List.of(ADD));
         RuntimeValue<String> length = RuntimeValue.of(Integer.class, Pattern.literal("x"), String::length);
         Set<RuntimeValue<String>> runtimeValues = new LinkedHashSet<>(List.of(length));
 

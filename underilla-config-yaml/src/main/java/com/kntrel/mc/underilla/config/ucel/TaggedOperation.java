@@ -7,15 +7,20 @@ import com.kntrel.mc.underilla.config.util.TypeToken;
 import com.kntrel.mc.underilla.core.api.ID;
 
 /** Tests whether a taggable value contains one tag ID. */
-final class TaggedOperation implements Operation<Taggable, ID, Boolean> {
+final class TaggedOperation implements Operation {
     private static final Pattern PATTERN = Pattern.keyword("tagged");
 
-    @Override public TypeToken<Taggable> aType() { return TypeToken.of(Taggable.class); }
-    @Override public TypeToken<ID> bType() { return TypeToken.of(ID.class); }
-    @Override public TypeToken<Boolean> type() { return TypeToken.of(Boolean.class); }
+    private static final Bound<Taggable, ID, Boolean> BOUND = new Bound<>(
+            TypeToken.of(Taggable.class), TypeToken.of(ID.class), TypeToken.of(Boolean.class),
+            (lhs, rhs) -> lhs.tags().contains(rhs));
+
     @Override public Pattern pattern() { return PATTERN; }
     @Override public int precedence() { return 40; }
-    @Override public Boolean apply(Taggable lhs, ID rhs) { return lhs.tags().contains(rhs); }
+
+    @Override
+    public Bound<Taggable, ID, Boolean> bind(String matched, TypeToken<?> leftType, TypeToken<?> rightType) {
+        return BOUND;
+    }
 
     /** Matches qualified tag operators with one or more whitespace characters between words. */
     static Pattern qualifiedPattern(String qualifier) {
