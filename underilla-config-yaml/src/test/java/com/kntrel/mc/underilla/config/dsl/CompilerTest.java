@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.kntrel.mc.underilla.config.util.TypeToken;
+import com.kntrel.mc.underilla.core.api.State;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.SequencedCollection;
@@ -81,16 +82,39 @@ class CompilerTest {
     }
 
     @Test
-    void standardMembershipStillUsesAnUnrestrictedIterableAndObjectEquality() throws Exception {
+    void standardMembershipRequestsIterableElementsOfTheLeftType() throws Exception {
         var membership = ARITHMETIC.operations().stream()
                 .filter(operation -> operation.pattern().match(Slice.of("in")) == 2)
                 .findFirst().orElseThrow();
-        var bound = membership.bind("in", TypeToken.of(Integer.class), new TypeToken<List<Integer>>() {});
-        assertEquals(TypeToken.of(Object.class), bound.aType());
-        assertEquals(new TypeToken<Iterable<?>>() {}, bound.bType());
+        var integer = TypeToken.of(Integer.class);
+        var integers = new TypeToken<List<Integer>>() {};
+        var bound = membership.bind("in", integer, integers);
+        assertEquals(integer, bound.aType());
+        assertEquals(new TypeToken<Iterable<Integer>>() {}, bound.bType());
+        var primitiveBound = membership.bind("in", TypeToken.of(int.class), integers);
+        assertEquals(TypeToken.of(int.class), primitiveBound.aType());
+        assertEquals(bound.bType(), primitiveBound.bType());
+
         var compiler = Compiler.of(ARITHMETIC);
-        assertTrue(compiler.compile("1 in ['1', 1, true]", Boolean.class).apply(null));
-        assertFalse(compiler.compile("1 in ['1', 1L]", Boolean.class).apply(null));
+        assertTrue(compiler.compile("1 in [1, 2]", Boolean.class).apply(null));
+        assertFalse(compiler.compile("3 in [1, 2]", Boolean.class).apply(null));
+        assertThrows(IncompatibleTypesException.class, () -> compiler.compile("1 in ['1', 1, true]", Boolean.class));
+    }
+
+    @Test
+    void membershipCoercesMixedLiteralElementsUsingRegisteredPropertyConversions() throws Exception {
+        var compiler = Compiler.of(Grammar.with(State.Property.class).standard()
+                .runtime(State.Property.class, Pattern.keyword("level"), Function.identity())
+                .implicitConversion(Integer.class, State.Property.class, value -> new State.Property(value.toString()))
+                .implicitConversion(String.class, State.Property.class, State.Property::new)
+                .implicitConversion(Boolean.class, State.Property.class, value -> new State.Property(value.toString()))
+                .done());
+
+        var predicate = compiler.compile("level in [1, '', true]", Boolean.class);
+        assertTrue(predicate.apply(new State.Property("1")));
+        assertTrue(predicate.apply(new State.Property("")));
+        assertTrue(predicate.apply(new State.Property("true")));
+        assertFalse(predicate.apply(new State.Property("01")));
     }
 
     @Test
@@ -165,21 +189,11 @@ class CompilerTest {
     }
 
     @Test
-    void coercesNestedListLiteralElementsToTheTypeRequestedByAnOperation() throws Exception {
-        var integers = new TypeToken<List<Integer>>() {};
-        var lists = new TypeToken<Iterable<List<Integer>>>() {};
-        var compiler = Compiler.of(Grammar.with(Void.class).standard()
-                .operation(integers, lists, TypeToken.of(Boolean.class), Pattern.keyword("among"),
-                        (wanted, values) -> {
-                            for (var value : values) {
-                                if (wanted.equals(value)) return true;
-                            }
-                            return false;
-                        })
-                .done());
-        assertTrue(compiler.compile("[1, 2, 3] among [[1], [], [1, 2, 3]]", Boolean.class).apply(null));
+    void membershipCoercesNestedListLiteralsToMatchTheLeftListType() throws Exception {
+        var compiler = Compiler.of(ARITHMETIC);
+        assertTrue(compiler.compile("[1, 2, 3] in [[1], [], [1, 2, 3]]", Boolean.class).apply(null));
         assertThrows(IncompatibleTypesException.class,
-                () -> compiler.compile("[1] among [[], ['one']]", Boolean.class));
+                () -> compiler.compile("[1] in [[], ['one']]", Boolean.class));
     }
 
     @Test

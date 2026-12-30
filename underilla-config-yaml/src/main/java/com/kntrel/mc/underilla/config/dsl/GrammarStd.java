@@ -84,13 +84,7 @@ final class GrammarStd {
         for (String token : List.of("or", "||")) {
             result.add(Operation.of(Boolean.class, Boolean.class, Boolean.class, operatorPattern(token), 10, (a, b) -> a || b));
         }
-        result.add(Operation.of(TypeToken.of(Object.class), new TypeToken<Iterable<?>>() {},
-                TypeToken.of(Boolean.class), Pattern.keyword("in"), 40, (value, items) -> {
-                    for (Object item : items) {
-                        if (Objects.equals(value, item)) { return true; }
-                    }
-                    return false;
-                }));
+        result.add(new InOperation());
         return List.copyOf(result);
     }
 
