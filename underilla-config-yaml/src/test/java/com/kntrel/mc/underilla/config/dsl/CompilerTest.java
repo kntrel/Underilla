@@ -1,5 +1,6 @@
 package com.kntrel.mc.underilla.config.dsl;
 
+import com.kntrel.mc.underilla.config.dsl.exception.CoercionException;
 import com.kntrel.mc.underilla.config.dsl.exception.DslCompilationException;
 import com.kntrel.mc.underilla.config.dsl.exception.IncompatibleTypesException;
 import com.kntrel.mc.underilla.config.dsl.exception.InvalidGrammarException;
@@ -17,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.kntrel.mc.underilla.config.util.TypeToken;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.SequencedCollection;
 import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -147,6 +149,40 @@ class CompilerTest {
     }
 
     @Test
+    void emptyVectorCanAdoptTheTargetElementType() throws Exception {
+        var objects = new TypeToken<List<Object>>() {};
+        var integers = new TypeToken<List<Integer>>() {};
+        var target = new TypeToken<Iterable<Integer>>() {};
+        var coercer = new Coercer<Void>(List.of());
+        Node<Void, ?> emptyVector = new Node.Vector<>(objects, 0, 2, List.of());
+
+        var vector = coercer.coerce(emptyVector, target);
+        assertEquals(integers, vector.node().type());
+        assertEquals(0, vector.cost());
+
+        Node<Void, ?> runtimeList = new Node.Runtime<>(objects, 0, 2, context -> List.of());
+        assertThrows(CoercionException.class, () -> coercer.coerce(runtimeList, target));
+    }
+
+    @Test
+    void coercesNestedListLiteralElementsToTheTypeRequestedByAnOperation() throws Exception {
+        var integers = new TypeToken<List<Integer>>() {};
+        var lists = new TypeToken<Iterable<List<Integer>>>() {};
+        var compiler = Compiler.of(Grammar.with(Void.class).standard()
+                .operation(integers, lists, TypeToken.of(Boolean.class), Pattern.keyword("among"),
+                        (wanted, values) -> {
+                            for (var value : values) {
+                                if (wanted.equals(value)) return true;
+                            }
+                            return false;
+                        })
+                .done());
+        assertTrue(compiler.compile("[1, 2, 3] among [[1], [], [1, 2, 3]]", Boolean.class).apply(null));
+        assertThrows(IncompatibleTypesException.class,
+                () -> compiler.compile("[1] among [[], ['one']]", Boolean.class));
+    }
+
+    @Test
     void emptyListsInferTheirTypeFromTheExpectedResult() throws Exception {
         Compiler<Void> compiler = new Compiler<>(ARITHMETIC);
         assertEquals(List.of(), compiler.compile("[]", new TypeToken<List<String>>() {}).apply(null));
@@ -163,7 +199,7 @@ class CompilerTest {
     }
 
     @Test
-    void nestedEmptyListsInferFromSiblingsAndConsumersWithoutWideningConcreteLists() throws Exception {
+    void nestedListsUseConsumerTypesWhenSupplied() throws Exception {
         Compiler<Void> compiler = new Compiler<>(ARITHMETIC);
         TypeToken<List<List<Integer>>> integers = new TypeToken<>() {};
         assertEquals(List.of(List.of(), List.of(1, 2)), compiler.compile("[[], [1, 2]]", integers).apply(null));
@@ -175,8 +211,10 @@ class CompilerTest {
                 new TypeToken<List<List<? extends Number>>>() {}).apply(null));
         assertEquals(List.of(List.of(), List.of(1), List.of(2.5)), compiler.compile("[[], [1], [2.5]]",
                 new TypeToken<List<List<? extends Number>>>() {}).apply(null));
-        assertThrows(DslCompilationException.class, () -> compiler.compile("[[], [1]]",
-                new TypeToken<List<List<Number>>>() {}));
+        assertEquals(List.of(List.of(), List.of(1)), compiler.compile("[[], [1]]",
+                new TypeToken<List<List<Number>>>() {}).apply(null));
+        assertEquals(List.of(List.of(), List.of(1)), compiler.compile("[[], [1]]", Object.class).apply(null));
+        assertEquals(List.of(List.of(), List.of(List.of())), compiler.compile("[[], [[]]]", Object.class).apply(null));
     }
 
     @Test
@@ -214,9 +252,66 @@ class CompilerTest {
                 new TypeToken<List<Object>>() {}).apply(null));
         assertThrows(DslCompilationException.class, () -> compiler.compile("[24, 75.3]",
                 new TypeToken<List<Double>>() {}));
-        assertThrows(DslCompilationException.class, () -> compiler.compile("[24, 75]",
-                new TypeToken<List<Number>>() {}));
+        assertEquals(List.of(24, 75), compiler.compile("[24, 75]",
+                new TypeToken<List<Number>>() {}).apply(null));
         assertTrue(compiler.compile("24 in [24, 75]", Boolean.class).apply(null));
+    }
+
+    @Test
+    void coercesListElementsToAnOperatorsExpectedIterableType() throws Exception {
+        record Value(int number) {}
+        var conversions = new AtomicInteger();
+        var numbers = new TypeToken<Iterable<Integer>>() {};
+        var compiler = Compiler.of(Grammar.with(Value.class).standard()
+                .runtime(Value.class, Pattern.keyword("value"), Function.identity())
+                .runtime(new TypeToken<List<Object>>() {}, Pattern.keyword("values"), value -> List.of(value, 2))
+                .implicitConversion(Value.class, Integer.class, value -> {
+                    conversions.incrementAndGet();
+                    return value.number();
+                })
+                .operation(TypeToken.of(Integer.class), numbers, TypeToken.of(Boolean.class),
+                        Pattern.keyword("among"), (wanted, values) -> {
+                            for (Integer value : values) {
+                                if (wanted.equals(value)) return true;
+                            }
+                            return false;
+                        })
+                .done());
+
+        var compiled = compiler.compile("1 among [value, 2]", Boolean.class);
+        assertEquals(0, conversions.get());
+        assertTrue(compiled.apply(new Value(1)));
+        assertFalse(compiled.apply(new Value(3)));
+        assertEquals(2, conversions.get());
+
+        var nested = compiler.compile("[[value, 2], []]", new TypeToken<List<List<Integer>>>() {});
+        assertEquals(2, conversions.get());
+        assertEquals(List.of(List.of(3, 2), List.of()), nested.apply(new Value(3)));
+
+        var sequence = compiler.compile("[value, 2]", new TypeToken<SequencedCollection<Integer>>() {});
+        assertEquals(List.of(3, 2), sequence.apply(new Value(3)));
+
+        String source = "1 among [value, false]";
+        var error = assertThrows(IncompatibleTypesException.class, () -> compiler.compile(source, Boolean.class));
+        var cause = assertInstanceOf(CoercionException.class, error.getCause());
+        assertEquals("false", source.substring(cause.start(), cause.end()));
+        assertEquals(TypeToken.of(Boolean.class), cause.actualType());
+        assertEquals(TypeToken.of(Integer.class), cause.expectedType());
+
+        assertThrows(IncompatibleTypesException.class, () -> compiler.compile("1 among values", Boolean.class));
+    }
+
+    @Test
+    void prefersAnOverloadThatAcceptsTheInferredListType() throws Exception {
+        var integers = new TypeToken<List<Integer>>() {};
+        var numbers = new TypeToken<List<Number>>() {};
+        var keyword = Pattern.keyword("kind");
+        var compiler = Compiler.of(Grammar.with(Void.class).standard()
+                .transformation(numbers, TypeToken.of(String.class), keyword, values -> "number")
+                .transformation(integers, TypeToken.of(String.class), keyword, values -> "integer")
+                .done());
+        assertEquals("integer", compiler.compile("kind [1]", String.class).apply(null));
+        assertEquals("number", compiler.compile("kind [1, 2.5]", String.class).apply(null));
     }
 
     @Test

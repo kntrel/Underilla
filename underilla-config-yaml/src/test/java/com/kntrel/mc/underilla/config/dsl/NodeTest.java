@@ -37,7 +37,7 @@ class NodeTest {
             events.add("third");
             return context.x();
         }));
-        var vector = new Node.Vector<>(TypeToken.of(Number.class).listType(), 0, 7, elements);
+        var vector = new Node.Vector<>(new TypeToken<List<Number>>() {}, 0, 7, elements);
         elements.clear();
         var spanned = vector.withSpan(10, 17);
         assertEquals(3, spanned.elements().size());

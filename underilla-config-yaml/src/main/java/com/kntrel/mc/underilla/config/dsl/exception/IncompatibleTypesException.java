@@ -14,7 +14,12 @@ public final class IncompatibleTypesException extends DslCompilationException {
 
     public IncompatibleTypesException(String expression, int cursor, int end, List<TypeToken<?>> actualTypes,
             List<List<TypeToken<?>>> expectedTypes, List<DefinitionSignature> candidates) {
-        super(expression, cursor, end, null);
+        this(expression, cursor, end, actualTypes, expectedTypes, candidates, null);
+    }
+
+    public IncompatibleTypesException(String expression, int cursor, int end, List<TypeToken<?>> actualTypes,
+            List<List<TypeToken<?>>> expectedTypes, List<DefinitionSignature> candidates, CoercionException cause) {
+        super(expression, cursor, end, cause);
         this.actualTypes = List.copyOf(actualTypes);
         this.expectedTypes = expectedTypes.stream().map(List::copyOf).toList();
         this.candidates = List.copyOf(candidates);

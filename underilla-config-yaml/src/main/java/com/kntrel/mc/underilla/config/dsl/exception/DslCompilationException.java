@@ -3,7 +3,7 @@ package com.kntrel.mc.underilla.config.dsl.exception;
 import java.util.Objects;
 
 /** A checked compilation failure with a half-open UTF-16 source span. */
-public abstract class DslCompilationException extends Exception {
+public abstract class   DslCompilationException extends Exception {
     private static final long serialVersionUID = 1L;
     private final String expression;
     private final int cursor;

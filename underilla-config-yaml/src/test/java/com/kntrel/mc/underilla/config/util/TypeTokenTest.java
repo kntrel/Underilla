@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
@@ -18,18 +19,24 @@ import org.junit.jupiter.api.Test;
 class TypeTokenTest {
 
     @Test
-    void infersBoxedCommonParentsAndConstructsParameterizedLists() {
+    void infersBoxedCommonParentsAndConstructsParameterizedTypes() {
         assertEquals(TypeToken.of(Number.class), TypeToken.commonParent(List.of(
                 TypeToken.of(int.class), TypeToken.of(double.class), TypeToken.of(float.class))));
         assertEquals(TypeToken.of(Object.class), TypeToken.commonParent(List.of(
                 TypeToken.of(Integer.class), TypeToken.of(String.class))));
-        assertEquals(new TypeToken<List<Integer>>() {}, TypeToken.of(Integer.class).listType());
-        assertEquals("java.util.List<java.lang.Integer>", TypeToken.of(Integer.class).listType().toString());
-        TypeToken<?> empty = TypeToken.commonParent(List.of()).listType();
-        assertEquals(new TypeToken<List<String>>() {}, empty.specializeList(new TypeToken<List<String>>() {}));
-        assertFalse(new TypeToken<List<String>>() {}.isAssignableFrom(empty));
+        var map = TypeToken.parameterized(Map.class, TypeToken.of(String.class), TypeToken.of(Integer.class));
+        assertEquals(new TypeToken<Map<String, Integer>>() {}, map);
+        assertEquals("java.util.Map<java.lang.String, java.lang.Integer>", map.toString());
+        assertEquals(TypeToken.of(Object.class), TypeToken.commonParent(List.of()));
         assertFalse(TypeToken.of(String.class).isAssignableFrom(TypeToken.of(Void.class)));
         assertFalse(new TypeToken<List<String>>() {}.isAssignableFrom(new TypeToken<List<Void>>() {}));
+    }
+
+    @Test
+    void exposesTheResolvedGenericSupertype() {
+        assertEquals(new TypeToken<Comparable<String>>() {},
+                TypeToken.of(String.class).asSupertype(Comparable.class).orElseThrow());
+        assertTrue(TypeToken.of(Number.class).asSupertype(Comparable.class).isEmpty());
     }
 
     @Test

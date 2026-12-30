@@ -21,46 +21,21 @@ final class Types {
 
     private Types() {}
 
-    /** A hole created only for the element type of an empty vector. */
-    enum Unknown implements Type {
-        INSTANCE;
-        @Override public String getTypeName() { return "Unknown"; }
-    }
-
-    private static boolean hasUnknown(Type type) {
-        return type == Unknown.INSTANCE || type instanceof ParameterizedType parameterized
-                && Arrays.stream(parameterized.getActualTypeArguments()).anyMatch(Types::hasUnknown);
-    }
-
-    /** Resolves list holes only; ordinary declared types retain invariant assignability. */
-    static Type specializeList(Type source, Type expected) {
-        if (!hasUnknown(source)) return source;
-        if (source == Unknown.INSTANCE) return expected;
-        if (expected instanceof WildcardType wildcard) {
-            expected = wildcard.getLowerBounds().length > 0
-                    ? wildcard.getLowerBounds()[0] : wildcard.getUpperBounds()[0];
+    static Type parameterized(Class<?> raw, List<Type> arguments) {
+        if (arguments.isEmpty() || raw.getTypeParameters().length != arguments.size()) {
+            throw new IllegalArgumentException("Wrong number of type arguments for " + raw.getTypeName());
         }
-        if (!(source instanceof ParameterizedType list) || list.getRawType() != List.class) return source;
-        Type element = Object.class;
-        if (expected instanceof ParameterizedType target
-                && target.getRawType() instanceof Class<?> raw && raw.isAssignableFrom(List.class)) {
-            element = target.getActualTypeArguments()[0];
-        }
-        return listOf(specializeList(list.getActualTypeArguments()[0], element));
-    }
-
-    static Type listOf(Type element) {
-        return new Parameterized(List.class, null, List.of(element));
+        return new Parameterized(raw, raw.getDeclaringClass(), arguments);
     }
 
     static Type commonParent(List<Type> types) {
-        List<Type> normalized = types.stream().filter(type -> type != Unknown.INSTANCE).map(type -> {
+        List<Type> normalized = types.stream().map(type -> {
             if (type instanceof Class<?> clazz) return (Type) boxed(clazz);
             if (type instanceof WildcardType wildcard) return wildcard.getUpperBounds()[0];
             if (type instanceof TypeVariable<?> variable) return variable.getBounds()[0];
             return type;
         }).toList();
-        if (normalized.isEmpty()) return Unknown.INSTANCE;
+        if (normalized.isEmpty()) return Object.class;
         Type first = normalized.getFirst();
         if (normalized.stream().allMatch(first::equals)) return first;
         Class<?> candidate = rawClass(first);
@@ -80,15 +55,11 @@ final class Types {
                             int index = i;
                             List<Type> values = views.stream()
                                     .map(type -> ((ParameterizedType) type).getActualTypeArguments()[index])
-                                    .filter(type -> type != Unknown.INSTANCE).toList();
-                            if (values.isEmpty()) {
-                                arguments.add(Unknown.INSTANCE);
-                            } else if (values.stream().allMatch(values.getFirst()::equals)) {
+                                    .toList();
+                            if (values.stream().allMatch(values.getFirst()::equals)) {
                                 arguments.add(values.getFirst());
                             } else {
-                                Type common = commonParent(values);
-                                arguments.add(values.stream().allMatch(value -> specializeList(value, common).equals(common))
-                                        ? common : new Wildcard(List.of(common), List.of()));
+                                arguments.add(new Wildcard(List.of(commonParent(values)), List.of()));
                             }
                         }
                         return new Parameterized(parent, base.getOwnerType(), arguments);
@@ -180,7 +151,7 @@ final class Types {
                 && Arrays.equals(wildcard.getUpperBounds(), new Type[] {Object.class});
     }
 
-    private static Type asSupertype(Type source, Class<?> target) {
+    static Type asSupertype(Type source, Class<?> target) {
         Class<?> raw = rawClass(source);
         if (raw == null || !target.isAssignableFrom(raw)) {
             return null;
